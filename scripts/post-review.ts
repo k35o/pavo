@@ -15,6 +15,15 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { addStepSummary, notice, warning } from './lib/actions.ts';
+import {
+  CHANGED_LINES_LIMIT,
+  countChangedLines,
+  countOpenBlockingThreads,
+  decideApproval,
+  isOwnerAuthored,
+  LARGE_LABEL,
+  type HoldReason,
+} from './lib/approval.ts';
 import { sameLogin } from './lib/bot.ts';
 import { severityRank } from './lib/config.ts';
 import { repairLiteralEscapes } from './lib/escapes.ts';
@@ -24,7 +33,7 @@ import { renderFindingMarker } from './lib/markers.ts';
 import { MESSAGES } from './lib/messages.ts';
 import { isValidAnchor, parsePatchLines, type PatchLines } from './lib/patch.ts';
 import { resolveThreadsByRootIds } from './lib/threads.ts';
-import { applyVerifyVerdicts, type VerifyVerdict } from './lib/verify.ts';
+import { applyVerifyVerdicts, REFUTED_REASON, type VerifyVerdict } from './lib/verify.ts';
 import { requireEnv } from './lib/env.ts';
 import type {
   Language,
@@ -32,7 +41,7 @@ import type {
   ReviewContext,
   ReviewFinding,
   Severity,
-  ThreadSummary,
+  UnreadEntry,
 } from './lib/types.ts';
 
 const CONFIDENCE_THRESHOLD = 80;
@@ -154,44 +163,30 @@ export function partitionComments(
   return { inline, demoted, dropped };
 }
 
-/**
- * @param inline kept inline comments
- * @param selfAuthored the PR was opened by the same actor k8owl posts as.
- *   GitHub rejects an APPROVE on your own pull request with a 422, which
- *   fails the whole POST — including the retry — so the review is lost
- *   entirely rather than merely unapproved.
- */
-export function decideEvent(
-  verdict: string,
+export function countBlockingFindings(
   inline: ReviewFinding[],
-  demoted: { comment: ReviewFinding }[],
-  config: { approve: boolean },
-  selfAuthored: boolean,
-): 'APPROVE' | 'COMMENT' {
-  if (selfAuthored) return 'COMMENT';
-  if (!config.approve || verdict !== 'approve') return 'COMMENT';
-  const blocking = [...inline, ...demoted.map((entry) => entry.comment)].some((comment) =>
-    BLOCKING.has(comment.severity),
-  );
-  return blocking ? 'COMMENT' : 'APPROVE';
+  demoted: { comment: ReviewFinding; reason: string }[],
+): number {
+  const kept = [
+    ...inline,
+    ...demoted.filter(({ reason }) => reason !== REFUTED_REASON).map(({ comment }) => comment),
+  ];
+  return kept.filter((comment) => BLOCKING.has(comment.severity)).length;
 }
 
-/**
- * k8owl's own 🔴/🟡 threads that stay open after this run. A finding raised
- * in an earlier review keeps blocking APPROVE until the thread is resolved,
- * even when this run's reviewer did not repeat it.
- *
- * @param resolving root ids this run is about to resolve
- */
-export function countOpenBlockingThreads(threads: ThreadSummary[], resolving: number[]): number {
-  return threads.filter(
-    (thread) =>
-      thread.byK8owl &&
-      !thread.isResolved &&
-      thread.severity !== null &&
-      BLOCKING.has(thread.severity) &&
-      !(thread.rootId !== null && resolving.includes(thread.rootId)),
-  ).length;
+export function filterUnread(
+  raw: unknown,
+  diffPaths: ReadonlySet<string>,
+  ignore: string[],
+): UnreadEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const unread = new Map<string, UnreadEntry>();
+  for (const entry of raw) {
+    const filePath = typeof entry?.path === 'string' ? entry.path : '';
+    if (!diffPaths.has(filePath) || matchesAnyGlob(filePath, ignore) || unread.has(filePath)) continue;
+    unread.set(filePath, { path: filePath, reason: String(entry.reason ?? '').trim() });
+  }
+  return [...unread.values()];
 }
 
 /**
@@ -207,7 +202,8 @@ export function buildReviewBody({
   inline,
   demoted,
   reductions = [],
-  heldByThreads = 0,
+  holds = [],
+  unread = [],
   language,
   meta,
 }: {
@@ -215,7 +211,8 @@ export function buildReviewBody({
   inline: ReviewFinding[];
   demoted: { comment: ReviewFinding; reason: string }[];
   reductions?: string[];
-  heldByThreads?: number;
+  holds?: HoldReason[];
+  unread?: UnreadEntry[];
   language: Language;
   meta: Record<string, string>;
 }): string {
@@ -236,8 +233,27 @@ export function buildReviewBody({
     .join(' · ');
 
   let body = posted.length > 0 ? `${tally}\n\n${summary.trim()}` : summary.trim();
-  if (heldByThreads > 0) {
-    body += `\n\n${text.heldByThreads(heldByThreads)}`;
+  // 🔴/🟡 findings are already counted in the tally and explained by the summary.
+  const heldLines = holds.flatMap((hold) => {
+    switch (hold.kind) {
+      case 'threads':
+        return [text.heldByThreads(hold.count)];
+      case 'size':
+        return [text.heldBySize(hold.lines, CHANGED_LINES_LIMIT, LARGE_LABEL)];
+      case 'unread':
+        return [text.heldByUnread];
+      case 'findings':
+        return [];
+    }
+  });
+  if (heldLines.length > 0) {
+    body += `\n\n> ${text.heldHeading}\n${heldLines.map((line) => `> - ${line}`).join('\n')}`;
+  }
+  if (unread.length > 0) {
+    const items = unread.map(({ path: filePath, reason }) =>
+      `- \`${filePath}\`${reason ? ` — ${reason.replaceAll('\n', ' ')}` : ''}`,
+    );
+    body += `\n\n${text.unreadHeading(unread.length)}\n\n${items.join('\n')}`;
   }
   if (unanchored.length > 0) {
     body += `\n\n${text.unanchoredHeading(unanchored.length)}\n\n${unanchored.map(item).join('\n')}`;
@@ -315,23 +331,26 @@ function dropNoopSuggestions(inline: ReviewFinding[]): void {
   }
 }
 
-function fetchFileLines(repo: string, prNumber: string): Map<string, PatchLines | null> {
-  const files = ghPaginate(`repos/${repo}/pulls/${prNumber}/files`);
-  const map = new Map<string, PatchLines | null>();
-  for (const file of files) {
-    map.set(file.filename, file.patch ? parsePatchLines(file.patch) : null);
-  }
-  return map;
+interface PullRequestFile {
+  filename: string;
+  additions: number;
+  deletions: number;
+  patch?: string;
 }
 
-/**
- * Whether the PR was opened by the App k8owl posts as. True whenever the same
- * App also files PRs — a self-hosted Renovate, a release bot — in which case
- * every review of those PRs must be a COMMENT.
- */
-function isSelfAuthored(repo: string, prNumber: string, botName: string): boolean {
-  const pr = ghJson<{ user?: { login?: string } }>(['api', `repos/${repo}/pulls/${prNumber}`]);
-  return sameLogin(pr.user?.login, botName);
+function toFileLines(files: PullRequestFile[]): Map<string, PatchLines | null> {
+  return new Map(files.map((file) => [file.filename, file.patch ? parsePatchLines(file.patch) : null]));
+}
+
+function fetchPullRequest(
+  repo: string,
+  prNumber: string,
+): { author: string | undefined; labels: string[] } {
+  const pr = ghJson<{ user?: { login?: string }; labels?: { name: string }[] }>([
+    'api',
+    `repos/${repo}/pulls/${prNumber}`,
+  ]);
+  return { author: pr.user?.login, labels: (pr.labels ?? []).map((label) => label.name) };
 }
 
 function postReview(repo: string, prNumber: string, payload: unknown): any {
@@ -381,13 +400,14 @@ function main(): void {
     throw new Error('Structured output has no summary — refusing to post an empty review.');
   }
 
-  const fileLines = fetchFileLines(repo, prNumber);
+  const files = ghPaginate<PullRequestFile>(`repos/${repo}/pulls/${prNumber}/files`);
+  const fileLines = toFileLines(files);
   const partition = partitionComments(output.comments, config, fileLines);
   const { inline, demoted, dropped } = partition;
   dropNoopSuggestions(inline);
 
   // k8owl:deep only — the fresh-context verifier's verdicts arrive here.
-  // Applied before decideEvent so a refuted 🔴/🟡 no longer blocks APPROVE.
+  // Applied before the approval decision so a refuted 🔴/🟡 no longer blocks APPROVE.
   if (process.env.VERIFY_OUTPUT) {
     try {
       const verify = JSON.parse(process.env.VERIFY_OUTPUT) as { verdicts?: VerifyVerdict[] };
@@ -400,9 +420,10 @@ function main(): void {
     }
   }
 
-  const selfAuthored = isSelfAuthored(repo, prNumber, botName);
-  if (selfAuthored) {
-    notice(`PR opened by ${botName} itself — APPROVE is unavailable, posting a COMMENT review.`);
+  const pr = fetchPullRequest(repo, prNumber);
+  const ownerAuthored = isOwnerAuthored(repo, pr.author);
+  if (!ownerAuthored) {
+    notice(`PR opened by ${pr.author ?? 'unknown'}, not the repository owner — posting a COMMENT review.`);
   }
   const contextFile = process.env.CONTEXT_FILE;
   const context =
@@ -413,10 +434,17 @@ function main(): void {
     (output.resolved_comment_ids ?? []).slice(0, RESOLVE_LIMIT).map(Number),
     context,
   );
-  const openThreads = countOpenBlockingThreads(context?.threads ?? [], allowed);
-  const decided = decideEvent(output.verdict, inline, demoted, config, selfAuthored);
-  const event = openThreads > 0 ? 'COMMENT' : decided;
-  const heldByThreads = decided === 'APPROVE' ? openThreads : 0;
+  const unread = filterUnread(output.unread, new Set(fileLines.keys()), config.ignore);
+  const changedLines = countChangedLines(files, config.ignore);
+  const { event, holds } = decideApproval({
+    approve: config.approve,
+    ownerAuthored,
+    blockingFindings: countBlockingFindings(inline, demoted),
+    openBlockingThreads: countOpenBlockingThreads(context?.threads ?? [], allowed),
+    changedLines,
+    largeLabel: pr.labels.includes(LARGE_LABEL),
+    unread: unread.length,
+  });
   const meta = {
     sha: headSha,
     diff: context?.diffFingerprint ?? '',
@@ -431,7 +459,8 @@ function main(): void {
     inline,
     demoted,
     reductions,
-    heldByThreads,
+    holds,
+    unread,
     language: config.language,
     meta,
   });
@@ -468,7 +497,8 @@ function main(): void {
         inline: [],
         demoted: [...salvaged, ...demoted],
         reductions,
-        heldByThreads,
+        holds,
+        unread,
         language: config.language,
         meta,
       }),
@@ -488,10 +518,13 @@ function main(): void {
   for (const comment of inline) counts[comment.severity] += 1;
   addStepSummary(
     `### k8owl review\n\n` +
-      `| event | 🔴 | 🟡 | 🔵 | demoted | dropped | resolved |\n` +
-      `| --- | --- | --- | --- | --- | --- | --- |\n` +
-      `| ${event} | ${counts.critical} | ${counts.warning} | ${counts.suggestion} | ${demoted.length} | ${dropped.length} | ${resolvedCount} |\n`,
+      `| event | 🔴 | 🟡 | 🔵 | demoted | dropped | resolved | changed lines | unread |\n` +
+      `| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n` +
+      `| ${event} | ${counts.critical} | ${counts.warning} | ${counts.suggestion} | ${demoted.length} | ${dropped.length} | ${resolvedCount} | ${changedLines} | ${unread.length} |\n`,
   );
+  if (holds.length > 0) {
+    addStepSummary(`承認を見送った理由: ${holds.map((hold) => hold.kind).join(', ')}\n`);
+  }
   if (skipped.length > 0) {
     addStepSummary(
       `resolve をスキップ: ${skipped.map((entry) => `${entry.rootId} (${entry.reason})`).join(', ')}\n`,
