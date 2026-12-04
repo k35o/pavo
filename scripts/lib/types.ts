@@ -49,10 +49,13 @@ export interface ThreadComment {
 }
 
 export interface ThreadSummary {
+  id: string;
   rootId: number | null;
   path: string;
   line: number | null;
   isResolved: boolean;
+  resolvedByOther: boolean;
+  resolutionAccepted: boolean;
   isOutdated: boolean;
   byK8owl: boolean;
   severity: Severity | null;

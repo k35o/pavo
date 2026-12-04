@@ -45,6 +45,19 @@
     "resolved_comment_ids": {
       "type": "array",
       "items": { "type": "integer" }
+    },
+    "resolution_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["root_id", "accept", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "root_id": { "type": "integer" },
+          "accept": { "type": "boolean" },
+          "reason": { "type": "string" }
+        }
+      }
     }
   }
 }

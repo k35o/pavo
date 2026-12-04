@@ -114,7 +114,7 @@ React、テスト、セキュリティの知識は、k8o が普段の実装で�
 - `APPROVE` するかはモデルに判断させず、k8owl のスクリプトが次の条件で決める。すべて満たせば `APPROVE`（🔵 の指摘は APPROVE と同時に inline 投稿される）、1 つでも欠ければ `COMMENT` にして、スレッド・行数・読み残しが理由のときはそれを本文に書く
   1. PR の作成者がリポジトリの持ち主（`owner/repo` の `owner`）である。Renovate・リリース bot・他の人の PR は、条件に関係なく `COMMENT` だけ付ける（承認は持ち主が出す）
   2. 今回のレビューの 🔴 / 🟡 が 0 件。行に付けられなかった指摘や `min_severity` 未満で畳んだ指摘も数え、検証セッションに反証された指摘は数えない
-  3. 前回までに k8owl が付けた 🔴 / 🟡 のスレッドがすべて resolve されている
+  3. 前回までに k8owl が付けた 🔴 / 🟡 のスレッドがすべて resolve されている。k8owl 以外（作者など）が resolve したスレッドは、次のレビューで Claude が「指摘が直っているか」「直さない理由が妥当か」を判定し、認めたものだけを数える。認めたスレッドには根拠を返信し（以後は判定し直さない。返信の後に誰かが書き込んだら判定し直す）、認めなかったスレッドは未解決に戻して理由を返信する
   4. lockfile と生成物（`ignore` の glob に一致するファイル）を除いた変更行数（追加 + 削除）が 800 行以下。分けられない PR は `k8owl:large` label を付けると行数を問わない
   5. Claude が「diff を最後まで読めなかった」と申告したファイル（`unread`）がない。申告されたファイルは承認の有無に関係なく本文に一覧で出す
 - `approve: false` で常に `COMMENT` にできる — **branch protection の承認数に k8owl を数えたくない場合はこれを使う**
@@ -205,9 +205,9 @@ caller workflow を触らずにリポジトリ側で調整したい場合、以�
 3. PR head を checkout
 4. `collect-context.ts` — GraphQL で全スレッド（resolve 状態・人間の返信込み）・レビュー履歴・コメントを収集し、前回レビュー SHA をマーカーから復元、compare API で差分ファイルを特定。ファイル別 diff と変更ファイルの全件の一覧を runner の一時ディレクトリに書く
 5. `build-review-prompt.ts` — system + formatting + 観点 + repo 設定 + learnings + 会話コンテキスト + 出力要件を結合し、予算を超えれば変更ファイルの一覧と会話を段階的に縮める。縮めても収まらなければ `post-oversize-notice.ts` が PR にコメントを残し、以降の Claude 実行と投稿を飛ばす
-6. `claude-code-action` — 読み取り専用ツールで diff とコードを調査し、`--json-schema` で検証された構造化 JSON（summary / comments / unread / resolved_comment_ids）を返す
+6. `claude-code-action` — 読み取り専用ツールで diff とコードを調査し、`--json-schema` で検証された構造化 JSON（summary / comments / unread / resolved_comment_ids / resolution_checks）を返す
 7. （`k8owl:deep` のみ）`build-verify-prompt.ts` + 2 回目の `claude-code-action` — 独立セッションが 🔴 / 🟡 の各指摘への反証を試み、verdict（confirmed / refuted / uncertain）を返す
-8. `post-review.ts` — confidence・ignore・min_severity・アンカー検証・検証 verdict・suggestion 検証でフィルタし、承認の条件（作成者・🔴 / 🟡・スレッド・行数・読み残し）から `APPROVE` / `COMMENT` を決めて Review を 1 回だけ POST（422 時は本文へ退避して再送）。成功後に古い APPROVE を dismiss、ファイルが実際に変更されたスレッドのみ resolve、`$GITHUB_STEP_SUMMARY` にメトリクスを出力
+8. `post-review.ts` — confidence・ignore・min_severity・アンカー検証・検証 verdict・suggestion 検証でフィルタし、承認の条件（作成者・🔴 / 🟡・スレッド・行数・読み残し）から `APPROVE` / `COMMENT` を決めて Review を 1 回だけ POST（422 時は本文へ退避して再送）。成功後に古い APPROVE を dismiss、ファイルが実際に変更されたスレッドのみ resolve、k8owl 以外が resolve したスレッドへの判定を返信（認めなければ未解決に戻す）、`$GITHUB_STEP_SUMMARY` にメトリクスを出力
 9. 失敗時は `diagnose-claude-failure.ts` が claude-execution-output.json から実エラー本文を `::error::` / step summary に抽出し、PR に「実行が失敗した」コメントと run URL を残す（サイレント失敗しない）
 
 ### conversation path (`pull_request_review_comment`)

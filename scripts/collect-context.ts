@@ -25,7 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { setOutputs, notice, warning } from './lib/actions.ts';
 import { sameLogin } from './lib/bot.ts';
 import { ghGraphql, ghJson, ghPaginate, ghPaginatePrConnection } from './lib/gh.ts';
-import { parseFindingMarker, stripFindingMarkers } from './lib/markers.ts';
+import { needsResolutionCheck } from './lib/approval.ts';
+import { parseFindingMarker, RESOLUTION_ACCEPTED_MARKER, stripFindingMarkers } from './lib/markers.ts';
 import type {
   ChangedFileEntry,
   CompareInfo,
@@ -62,7 +63,9 @@ function fetchThreads(owner: string, name: string, number: number): any[] {
     field: 'reviewThreads',
     first: 50,
     selection: `
+      id
       isResolved
+      resolvedBy { login }
       isOutdated
       path
       line
@@ -70,6 +73,9 @@ function fetchThreads(owner: string, name: string, number: number): any[] {
       comments(first: ${REPLIES_PER_THREAD}) {
         totalCount
         nodes { databaseId author { login } body }
+      }
+      latest: comments(last: 1) {
+        nodes { author { login } body }
       }`,
   });
 }
@@ -190,13 +196,21 @@ export function summarizeThreads(
   const shaped: ThreadSummary[] = threads.map((thread) => {
     const comments = thread.comments.nodes;
     const root = comments[0] ?? {};
+    const latest = thread.latest?.nodes?.[0] ?? comments.at(-1) ?? {};
     const byK8owl = sameLogin(root.author?.login, botName);
     const severity = byK8owl ? parseFindingMarker(root.body)?.severity : undefined;
+    // resolvedBy is typed User, so it comes back null when an App — k8owl
+    // itself — resolved the thread.
+    const resolvedBy: string | undefined = thread.resolvedBy?.login;
     return {
+      id: thread.id ?? '',
       rootId: root.databaseId ?? null,
       path: thread.path,
       line: thread.line ?? thread.originalLine ?? null,
       isResolved: thread.isResolved,
+      resolvedByOther: thread.isResolved && resolvedBy !== undefined && !sameLogin(resolvedBy, botName),
+      resolutionAccepted:
+        sameLogin(latest.author?.login, botName) && (latest.body ?? '').includes(RESOLUTION_ACCEPTED_MARKER),
       isOutdated: thread.isOutdated,
       byK8owl,
       severity: SEVERITIES.has(severity as Severity) ? (severity as Severity) : null,
@@ -209,11 +223,13 @@ export function summarizeThreads(
     };
   });
 
-  // Unresolved threads carry the live discussion; resolved ones only need to
-  // exist so the reviewer does not re-litigate them.
+  // Unresolved threads and resolutions awaiting k8owl's check carry the live
+  // discussion; other resolved ones only need to exist so the reviewer does
+  // not re-litigate them.
   const unresolved = shaped.filter((thread) => !thread.isResolved);
+  const pending = shaped.filter(needsResolutionCheck);
   const resolved = shaped
-    .filter((thread) => thread.isResolved)
+    .filter((thread) => thread.isResolved && !needsResolutionCheck(thread))
     .map((thread) => ({
       ...thread,
       comments: [
@@ -224,7 +240,7 @@ export function summarizeThreads(
         },
       ],
     }));
-  const kept = [...unresolved, ...resolved].slice(0, THREAD_LIMIT);
+  const kept = [...unresolved, ...pending, ...resolved].slice(0, THREAD_LIMIT);
   return { threads: kept, dropped: shaped.length - kept.length };
 }
 

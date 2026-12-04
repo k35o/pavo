@@ -1,4 +1,4 @@
-// Resolve k8owl-owned review threads via GraphQL.
+// Resolve, reopen and reply to k8owl-owned review threads.
 //
 // Shared by post-review.ts (bulk resolve after posting a review) and
 // post-reply.ts (single thread after a reply). Only threads whose root
@@ -6,7 +6,7 @@
 
 import { warning } from './actions.ts';
 import { sameLogin } from './bot.ts';
-import { ghGraphql, ghPaginatePrConnection } from './gh.ts';
+import { failureDetail, gh, ghGraphql, ghPaginatePrConnection } from './gh.ts';
 
 export interface ThreadNode {
   id: string;
@@ -74,4 +74,28 @@ export function resolveThreadsByRootIds(
     }
   }
   return resolvedCount;
+}
+
+/** @returns whether the thread was reopened; a failure is logged as a warning */
+export function unresolveThread(threadId: string): boolean {
+  try {
+    ghGraphql(
+      'mutation($threadId: ID!) { unresolveReviewThread(input: {threadId: $threadId}) { thread { id } } }',
+      { threadId },
+    );
+    return true;
+  } catch (error) {
+    warning(`Failed to unresolve thread ${threadId}: ${(error as Error).message}`);
+    return false;
+  }
+}
+
+/** @returns whether the reply was posted; a failure is logged as a warning */
+export function replyToThread(repo: string, prNumber: string | number, rootId: number, body: string): boolean {
+  const result = gh(
+    ['api', '--method', 'POST', `repos/${repo}/pulls/${prNumber}/comments/${rootId}/replies`, '--input', '-'],
+    { input: JSON.stringify({ body }), allowFailure: true },
+  );
+  if (!result.ok) warning(`Failed to reply to thread ${rootId}: ${failureDetail(result)}`);
+  return result.ok;
 }

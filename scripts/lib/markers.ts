@@ -20,6 +20,8 @@ export function parseFindingMarker(
   return null;
 }
 
+export const RESOLUTION_ACCEPTED_MARKER = '<!-- k8owl:resolution-accepted -->';
+
 /** Remove markers before a body is quoted into a prompt or summary. */
 export function stripFindingMarkers(body: string): string {
   return body.replace(FINDING_MARKER_PATTERN, '').trimEnd();

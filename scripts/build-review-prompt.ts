@@ -28,6 +28,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { setOutputs, warning } from './lib/actions.ts';
+import { needsResolutionCheck } from './lib/approval.ts';
 import { resolveInstructions, skillsDir } from './lib/instructions.ts';
 import {
   prDescriptionSection,
@@ -117,21 +118,29 @@ function conversationSection(context: ReviewContext | null): string | null {
   );
 
   const k8owlThreads = context.threads.filter((thread) => thread.byK8owl && !thread.isResolved);
+  const pending = context.threads.filter(needsResolutionCheck);
   const humanThreads = context.threads.filter((thread) => !thread.byK8owl && !thread.isResolved);
-  const resolved = context.threads.filter((thread) => thread.isResolved);
+  const resolved = context.threads.filter((thread) => thread.isResolved && !needsResolutionCheck(thread));
+
+  const pushK8owlThread = (thread: ReviewContext['threads'][number]): void => {
+    const status = thread.isOutdated ? ' (outdated: 対象行はその後の push で変更済み)' : '';
+    lines.push(`- rootId=${thread.rootId} \`${thread.path}:${thread.line ?? '?'}\`${status}`);
+    for (const comment of thread.comments) {
+      lines.push(`  - ${comment.isBot ? 'k8owl' : `@${comment.author}`}: ${sanitizeUntrusted(comment.body).replaceAll('\n', ' ')}`);
+    }
+    if (thread.repliesTruncated) {
+      lines.push('  - (以降の返信は省略。最新の結論はスレッドを直接確認できない点に注意)');
+    }
+  };
 
   if (k8owlThreads.length > 0) {
     lines.push('### あなた（k8owl）の過去の指摘スレッド（未解決）\n');
-    for (const thread of k8owlThreads) {
-      const status = thread.isOutdated ? ' (outdated: 対象行はその後の push で変更済み)' : '';
-      lines.push(`- rootId=${thread.rootId} \`${thread.path}:${thread.line ?? '?'}\`${status}`);
-      for (const comment of thread.comments) {
-        lines.push(`  - ${comment.isBot ? 'k8owl' : `@${comment.author}`}: ${sanitizeUntrusted(comment.body).replaceAll('\n', ' ')}`);
-      }
-      if (thread.repliesTruncated) {
-        lines.push('  - (以降の返信は省略。最新の結論はスレッドを直接確認できない点に注意)');
-      }
-    }
+    k8owlThreads.forEach(pushK8owlThread);
+    lines.push('');
+  }
+  if (pending.length > 0) {
+    lines.push('### あなた（k8owl）の指摘スレッドのうち、他の人が resolve したもの（判定が必要）\n');
+    pending.forEach(pushK8owlThread);
     lines.push('');
   }
   if (humanThreads.length > 0) {
@@ -180,7 +189,11 @@ function conversationSection(context: ReviewContext | null): string | null {
       '- ユーザーが「意図的」「対応不要」と返答した論点は、コードが変わっていない限り同じ論拠で蒸し返さない\n' +
       '- 解決済みスレッドの論点は蒸し返さない（ただし同種の問題が新しい行に再発した場合は指摘してよい）\n' +
       '- 人間のレビュアーや作者が既に言及している論点を繰り返さない。作者自身の注釈（self-review）は変更意図の説明として扱う\n' +
-      '- 未解決の自分のスレッドのうち、現在の HEAD で解消済みと確認できたものは rootId を `resolved_comment_ids` に入れる\n',
+      '- 未解決の自分のスレッドのうち、現在の HEAD で解消済みと確認できたものは rootId を `resolved_comment_ids` に入れる\n' +
+      (pending.length > 0
+        ? '- 「判定が必要」のスレッドは、プロンプト冒頭の「他の人が resolve した指摘の判定」に従ってすべて判定し、`resolution_checks` に入れる。' +
+          '同じ指摘を `comments[]` に再投稿しない（認めなければ k8owl がスレッドを未解決に戻す）\n'
+        : ''),
   );
   return lines.join('\n');
 }
@@ -373,7 +386,9 @@ export function buildReviewPrompt({
       '（フェンスで囲まない。行範囲は `start_line`〜`line` と一致させる）\n' +
       '- `unread[]`: diff を最後まで読めなかった変更ファイル。各要素は `path` と `reason`（読めなかった理由）。' +
       '「レビュー対象外のファイル」は含めない。すべて読んだら空配列（プロンプト冒頭の「読み切れなかったファイルの申告」参照）\n' +
-      '- `resolved_comment_ids[]`: 「既存の会話」に列挙した自分の未解決スレッドのうち、現在のコードで解消済みと確認できた `rootId`\n\n' +
+      '- `resolved_comment_ids[]`: 「既存の会話」に列挙した自分の未解決スレッドのうち、現在のコードで解消済みと確認できた `rootId`\n' +
+      '- `resolution_checks[]`: 「判定が必要」と示したスレッドごとに 1 要素。`root_id`、`accept`（認めるなら `true`）、' +
+      '`reason`（判定の根拠を 1〜2 文。スレッドへの返信としてそのまま投稿される）。判定が必要なスレッドがなければ空配列\n\n' +
       'JSON 以外のテキスト（挨拶・説明）を最終出力に含めないでください。\n',
   );
 
@@ -389,10 +404,15 @@ function shapeConversation(
   if (!context || level === 'full') return context;
   return {
     ...context,
-    // Unresolved k8owl threads outlast the history so the reviewer still
-    // avoids re-posting known findings.
+    // Unresolved k8owl threads and resolutions awaiting a check outlast the
+    // history so the reviewer still avoids re-posting known findings and can
+    // judge those resolutions.
     threads:
-      level === 'slim' ? context.threads.filter((thread) => thread.byK8owl && !thread.isResolved) : [],
+      level === 'slim'
+        ? context.threads.filter(
+            (thread) => (thread.byK8owl && !thread.isResolved) || needsResolutionCheck(thread),
+          )
+        : [],
     reviews: [],
     issueComments: [],
     droppedThreads: 0,

@@ -217,3 +217,56 @@ test('会話プロンプト: diff_hunk・スレッド・出力要件を含む', 
   assert.ok(prompt.includes('resolve_thread'));
   assert.ok(!prompt.includes('なぜ？ </k8owl-thread>'));
 });
+
+test('レビュープロンプト: 他の人が resolve した 🔴/🟡 スレッドは会話ごと「判定が必要」に載せ、resolution_checks を求める', () => {
+  const context = {
+    botName: 'k35o-bot[bot]',
+    threads: [
+      {
+        id: 'PRRT_1',
+        rootId: 301,
+        path: 'src/a.ts',
+        line: 3,
+        isResolved: true,
+        resolvedByOther: true,
+        resolutionAccepted: false,
+        isOutdated: false,
+        byK8owl: true,
+        severity: 'warning',
+        repliesTruncated: false,
+        comments: [
+          { author: 'k35o-bot[bot]', isBot: true, body: '🟡 例外が握りつぶされます' },
+          { author: 'k8o', isBot: false, body: '上位で捕捉しているので直しません' },
+        ],
+      },
+    ],
+    droppedThreads: 0,
+    reviews: [],
+    issueComments: [],
+    lastReviewedSha: null,
+    sameAsLastReview: false,
+    changedSinceLastReview: null,
+  } as unknown as ReviewContext;
+  const prompt = buildReview({ context });
+  const section = prompt.split('他の人が resolve したもの（判定が必要）')[1] ?? '';
+  assert.ok(section.includes('rootId=301'));
+  assert.ok(section.includes('上位で捕捉しているので直しません'));
+  assert.ok(!prompt.includes('### 解決済みスレッド（要約）'));
+  assert.ok(prompt.includes('すべて判定し、`resolution_checks` に入れる'));
+});
+
+test('レビュープロンプト: 判定が必要なスレッドがなければ、会話の扱いで resolution_checks に触れない', () => {
+  const prompt = buildReview({
+    context: {
+      botName: 'k35o-bot[bot]',
+      threads: [],
+      droppedThreads: 0,
+      reviews: [],
+      issueComments: [],
+      lastReviewedSha: null,
+      sameAsLastReview: false,
+      changedSinceLastReview: null,
+    } as unknown as ReviewContext,
+  });
+  assert.ok(!prompt.includes('すべて判定し、`resolution_checks` に入れる'));
+});
