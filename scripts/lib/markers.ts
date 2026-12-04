@@ -1,5 +1,11 @@
 export const FINDING_MARKER_PATTERN = /<!-- k8owl:finding (\{.*?\}) -->/gs;
 
+export const META_MARKER_PATTERN = /<!-- k8owl:meta (\{.*?\}) -->/gs;
+
+export function renderMetaMarker(meta: Record<string, string | number>): string {
+  return `<!-- k8owl:meta ${JSON.stringify(meta)} -->`;
+}
+
 export function renderFindingMarker(severity: string, confidence: number): string {
   return `<!-- k8owl:finding ${JSON.stringify({ severity, confidence })} -->`;
 }

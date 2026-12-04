@@ -10,6 +10,7 @@ interface Messages {
   unreadHeading: (count: number) => string;
   resolutionAccepted: (reason: string) => string;
   resolutionReopened: (reason: string) => string;
+  reapproved: string;
   reducedNotice: (reductions: string[]) => string;
   refutedNote: (note: string) => string;
   oversizeNotice: (shortSha: string) => string;
@@ -28,7 +29,8 @@ export const MESSAGES: Record<Language, Messages> = {
     heldHeading: '承認していない理由:',
     heldByThreads: (count) =>
       `前回までのレビューで指摘した 🔴 / 🟡 のスレッドが ${count} 件未解決です。` +
-      '対応してスレッドを resolve したら、`/k8owl` とコメントすると再レビューします。',
+      'スレッドで対応を返信し、k8owl が確認して resolve すると承認を評価し直します。' +
+      '自分で resolve したときは、`/k8owl` とコメントすると k8owl がその resolve を確認します。',
     heldBySize: (lines, limit, label) =>
       `変更が ${lines} 行あり、上限の ${limit} 行を超えています（lockfile と生成物は数えません）。` +
       `分けられない PR は \`${label}\` ラベルを付けて \`/k8owl\` とコメントしてください。`,
@@ -36,6 +38,8 @@ export const MESSAGES: Record<Language, Messages> = {
     unreadHeading: (count) => `### 読み切れなかったファイル (${count})`,
     resolutionAccepted: (reason) => `確認しました。${reason}`,
     resolutionReopened: (reason) => `まだ解決していないため、未解決に戻しました。${reason}`,
+    reapproved:
+      '承認の条件をすべて満たしたため承認します。前回のレビューから PR の差分は変わっていないので、レビューし直していません。',
     reducedNotice: (reductions) =>
       `> ℹ️ この PR は大きいため、レビューに渡す情報を縮めました: ${reductions.join('、')}`,
     refutedNote: (note) => ` — 検証セッションの反証: ${note}`,
@@ -57,7 +61,8 @@ export const MESSAGES: Record<Language, Messages> = {
     heldHeading: 'Not approving because:',
     heldByThreads: (count) =>
       `${count} 🔴 / 🟡 thread(s) from earlier reviews are still unresolved. ` +
-      'Once they are addressed and resolved, comment `/k8owl` for a fresh review.',
+      'Reply in the thread once it is addressed; when k8owl checks and resolves it, approval is evaluated again. ' +
+      'If you resolve a thread yourself, comment `/k8owl` so k8owl can check that resolution.',
     heldBySize: (lines, limit, label) =>
       `${lines} lines changed, over the limit of ${limit} (lockfiles and generated files are not counted). ` +
       `If the PR cannot be split, add the \`${label}\` label and comment \`/k8owl\`.`,
@@ -65,6 +70,8 @@ export const MESSAGES: Record<Language, Messages> = {
     unreadHeading: (count) => `### Files not read through (${count})`,
     resolutionAccepted: (reason) => `Confirmed. ${reason}`,
     resolutionReopened: (reason) => `Reopened: this is not settled yet. ${reason}`,
+    reapproved:
+      "All approval conditions are met, so approving. The PR's own diff is unchanged since the last review, so it was not reviewed again.",
     reducedNotice: (reductions) =>
       `> ℹ️ This PR is large, so the review was given less context: ${reductions.join('; ')}`,
     refutedNote: (note) => ` — refuted on re-check: ${note}`,

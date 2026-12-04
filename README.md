@@ -117,6 +117,9 @@ React、テスト、セキュリティの知識は、k8o が普段の実装で�
   3. 前回までに k8owl が付けた 🔴 / 🟡 のスレッドがすべて resolve されている。k8owl 以外（作者など）が resolve したスレッドは、次のレビューで Claude が「指摘が直っているか」「直さない理由が妥当か」を判定し、認めたものだけを数える。認めたスレッドには根拠を返信し（以後は判定し直さない。返信の後に誰かが書き込んだら判定し直す）、認めなかったスレッドは未解決に戻して理由を返信する
   4. lockfile と生成物（`ignore` の glob に一致するファイル）を除いた変更行数（追加 + 削除）が 800 行以下。分けられない PR は `k8owl:large` label を付けると行数を問わない
   5. Claude が「diff を最後まで読めなかった」と申告したファイル（`unread`）がない。申告されたファイルは承認の有無に関係なく本文に一覧で出す
+- 次の 2 つの場面では、Claude でレビューし直さずに承認の条件だけを評価し直し、満たせば `APPROVE` する。前回のレビューが本文にだけ出した 🔴 / 🟡 の件数と読み残しの件数はマーカーに記録してあり、スレッド・行数・label は最新の状態を読む。PR 自身の差分が前回のレビューから変わっていれば何もしない（次のレビューに任せる）
+  - スレッドへの返信を受けて、k8owl がそのスレッドを resolve したとき
+  - base の取り込みや rebase だけの push で、PR 自身の差分が変わらずレビューを省いたとき（push で dismiss された承認がこれで戻る）
 - `approve: false` で常に `COMMENT` にできる — **branch protection の承認数に k8owl を数えたくない場合はこれを使う**
 - `k8owl:deep` label 付き PR では、レビュー後に**独立した検証セッション**が 🔴 / 🟡 の各指摘への反証を試みる。反証された指摘は「その他の観察」に降格され（反証理由付き）、判断できなかった指摘は投稿されない
 - 新しいレビューの投稿後、同 bot の古い `APPROVED` レビューを dismiss する（投稿「後」なので、実行が失敗しても正当な承認が消えない）
@@ -124,7 +127,7 @@ React、テスト、セキュリティの知識は、k8o が普段の実装で�
 - suggestion で書けない修正には、`claude` CLI にそのまま渡せる Fix prompt が `<details>` で添付される
 - 行アンカーが diff に載らない指摘はレビュー本文に移る（1 件の不正アンカーでレビュー全体が失われることはない）。🔴 / 🟡 は「行に付けられなかった指摘」として畳まずに出し、🔵 と `min_severity` 未満の指摘は「その他の観察」に折りたたむ
 - 前回レビュー時の SHA をレビュー本文の不可視マーカーに記録し、push 時は**前回以降の差分に重点**を置く。前回からの interdiff もファイル別に渡される
-- マーカーには PR 自身の差分の fingerprint（hunk の行番号を除いた patch のハッシュ）も記録する。base の取り込みや rebase だけの push で fingerprint が変わらなければ、再レビューせずに run を終える。それでもレビューさせたいときは `/k8owl` とコメントする（`/k8owl` は差分が同じでも必ずレビューする）
+- マーカーには PR 自身の差分の fingerprint（hunk の行番号を除いた patch のハッシュ）も記録する。base の取り込みや rebase だけの push で fingerprint が変わらなければ、再レビューせずに承認の条件だけを評価し直して run を終える。それでもレビューさせたいときは `/k8owl` とコメントする（`/k8owl` は差分が同じでも必ずレビューする）
 - 解消が確認できた自分の過去指摘スレッドは自動で resolve される。ただし**そのスレッドのファイルが実際に変更された（またはスレッドが outdated になった）場合のみ** — コードが変わっていないのに「解消済み」と主張しても resolve されない
 - デフォルトブランチの `CLAUDE.md` / `AGENTS.md` がプロンプトに注入され、プロジェクト規約としてレビュー基準に反映される（PR が規約ファイルを書き換えても、その PR 自身のレビュー基準は変わらない）
 - 出力言語は gate が決める。`language: auto` では PR タイトルか description（HTML コメントを除く）にかなか漢字があれば日本語、なければ英語になり、レビュー本文・スレッド返信・k8owl が書く定型文がすべてその言語にそろう。Renovate の PR のように英語で立つ PR も日本語でレビューしたいリポジトリは `language: ja` で固定する
@@ -203,7 +206,7 @@ caller workflow を触らずにリポジトリ側で調整したい場合、以�
 1. `gate.ts` — イベント判定（draft / label / bot / association / kill switch）と設定解決（`.github/k8owl.json` > inputs > デフォルト）。全ロジックはユニットテスト済み
 2. プリフライト — bot user の存在・App のインストール・PR 読み取り権限を Claude 実行前に検証（失敗は具体的なエラーで即 fail）
 3. PR head を checkout
-4. `collect-context.ts` — GraphQL で全スレッド（resolve 状態・人間の返信込み）・レビュー履歴・コメントを収集し、前回レビュー SHA をマーカーから復元、compare API で差分ファイルを特定。ファイル別 diff と変更ファイルの全件の一覧を runner の一時ディレクトリに書く
+4. `collect-context.ts` — GraphQL で全スレッド（resolve 状態・人間の返信込み）・レビュー履歴・コメントを収集し、前回レビュー SHA をマーカーから復元、compare API で差分ファイルを特定。ファイル別 diff と変更ファイルの全件の一覧を runner の一時ディレクトリに書く。PR 自身の差分が前回のレビューから変わっていなければ、`reevaluate.ts` が承認の条件だけを評価し直して終える
 5. `build-review-prompt.ts` — system + formatting + 観点 + repo 設定 + learnings + 会話コンテキスト + 出力要件を結合し、予算を超えれば変更ファイルの一覧と会話を段階的に縮める。縮めても収まらなければ `post-oversize-notice.ts` が PR にコメントを残し、以降の Claude 実行と投稿を飛ばす
 6. `claude-code-action` — 読み取り専用ツールで diff とコードを調査し、`--json-schema` で検証された構造化 JSON（summary / comments / unread / resolved_comment_ids / resolution_checks）を返す
 7. （`k8owl:deep` のみ）`build-verify-prompt.ts` + 2 回目の `claude-code-action` — 独立セッションが 🔴 / 🟡 の各指摘への反証を試み、verdict（confirmed / refuted / uncertain）を返す
@@ -216,7 +219,7 @@ caller workflow を触らずにリポジトリ側で調整したい場合、以�
 2. PR head を checkout
 3. `build-conversation-prompt.ts` — thread root が自 bot か確認し、スレッド全文 + 対象 diff_hunk + repo コンテキストからプロンプトを構築
 4. `claude-code-action` — 構造化 JSON（body / resolve_thread / remember）を返す
-5. `post-reply.ts` — 返信を POST（JSON は stdin 渡しで shell を経由しない）。修正確認済みならスレッドを resolve、`remember` があれば learnings に追記
+5. `post-reply.ts` — 返信を POST（JSON は stdin 渡しで shell を経由しない）。修正確認済みならスレッドを resolve し、`reevaluate.ts` で承認の条件を評価し直す。`remember` があれば learnings に追記
 
 ### dogfooding
 

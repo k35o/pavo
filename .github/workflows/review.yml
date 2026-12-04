@@ -248,6 +248,23 @@ jobs:
           set -euo pipefail
           node "${RUNNER_TEMP}/k8owl-src/scripts/collect-context.ts"
 
+      # The PR's own diff is what the last review saw (a rebase, a merge from
+      # the base branch), so the approval conditions are checked against that
+      # review instead of running the model again — an APPROVE dismissed by the
+      # push comes back this way.
+      - if: steps.gate.outputs.mode == 'review' && steps.context.outputs.unchanged == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
+          BOT_NAME: ${{ steps.bot.outputs.name }}
+          CONFIG: ${{ steps.gate.outputs.config }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          K8OWL_REF: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          node "${RUNNER_TEMP}/k8owl-src/scripts/reevaluate.ts"
+
       # Every later review-path step keys off review-prompt's skip output, so
       # leaving this step out is enough to stop the review.
       - id: review-prompt
@@ -385,6 +402,8 @@ jobs:
           BOT_NAME: ${{ steps.bot.outputs.name }}
           STRUCTURED_OUTPUT: ${{ steps.claude-convo.outputs.structured_output }}
           CONFIG: ${{ steps.gate.outputs.config }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          K8OWL_REF: ${{ job.workflow_sha }}
         run: |
           set -euo pipefail
           node "${RUNNER_TEMP}/k8owl-src/scripts/post-reply.ts"
