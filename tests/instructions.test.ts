@@ -69,7 +69,7 @@ test('未知の instruction 名は throw する（黙って観点が欠けない
 });
 
 test('スキルの実体がない観点は throw する（submodule の取り忘れで黙って欠けない）', () => {
-  const actionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-skill-'));
+  const actionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-skill-'));
   fs.mkdirSync(path.join(actionPath, 'instructions'));
   fs.writeFileSync(
     path.join(actionPath, 'instructions/index.json'),
@@ -80,7 +80,7 @@ test('スキルの実体がない観点は throw する（submodule の取り忘
 });
 
 test('循環依存は throw する', () => {
-  const actionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-cycle-'));
+  const actionPath = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-cycle-'));
   fs.mkdirSync(path.join(actionPath, 'instructions'));
   fs.writeFileSync(
     path.join(actionPath, 'instructions/index.json'),
@@ -92,7 +92,7 @@ test('循環依存は throw する', () => {
 });
 
 test('workspace 相対の ./ エントリを解決する', () => {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-test-'));
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-test-'));
   fs.mkdirSync(path.join(workspace, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(workspace, 'docs/custom.md'), '# custom');
   const { files } = resolveInstructions(ROOT, 'default,./docs/custom.md', { workspace });
@@ -101,7 +101,7 @@ test('workspace 相対の ./ エントリを解決する', () => {
 });
 
 test('workspace の外に出る ./ エントリは拒否する', () => {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-test-'));
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-test-'));
   assert.throws(
     () => resolveInstructions(ROOT, './../etc/passwd', { workspace }),
     /escapes the workspace/,
@@ -109,8 +109,8 @@ test('workspace の外に出る ./ エントリは拒否する', () => {
 });
 
 test('workspace 外を指す symlink の ./ エントリは拒否する', () => {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-test-'));
-  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-outside-'));
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-test-'));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-outside-'));
   fs.writeFileSync(path.join(outside, 'secret.md'), 'secret');
   fs.symlinkSync(path.join(outside, 'secret.md'), path.join(workspace, 'link.md'));
   assert.throws(

@@ -11,7 +11,7 @@ workflows:
     '.github/workflows/credential-check.yml':
         - 'actions/create-github-app-token@v3.4.0'
         - 'anthropics/claude-code-action@v1.0.290'
-    '.github/workflows/pavo.yml': []
+    '.github/workflows/k8owl.yml': []
     '.github/workflows/review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/create-github-app-token@v3.4.0'

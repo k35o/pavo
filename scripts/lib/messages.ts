@@ -14,19 +14,19 @@ interface Messages {
   learningApiError: (detail: string) => string;
 }
 
-/** Fixed text Pavo posts on a pull request, per resolved language. */
+/** Fixed text k8owl posts on a pull request, per resolved language. */
 export const MESSAGES: Record<Language, Messages> = {
   ja: {
     unanchoredHeading: (count) => `### 行に付けられなかった指摘 (${count})`,
     otherNotes: (count) => `その他の観察 (${count})`,
     heldByThreads: (count) =>
       `> 前回までのレビューで指摘した 🔴 / 🟡 のスレッドが ${count} 件未解決のため、承認していません。` +
-      '対応してスレッドを resolve したら、`/pavo` とコメントすると再レビューします。',
+      '対応してスレッドを resolve したら、`/k8owl` とコメントすると再レビューします。',
     reducedNotice: (reductions) =>
       `> ℹ️ この PR は大きいため、レビューに渡す情報を縮めました: ${reductions.join('、')}`,
     refutedNote: (note) => ` — 検証セッションの反証: ${note}`,
     oversizeNotice: (shortSha) =>
-      `⚠️ この PR はレビューに渡す情報が大きすぎるため、Pavo はレビューしませんでした（head \`${shortSha}\`）。\n\n` +
+      `⚠️ この PR はレビューに渡す情報が大きすぎるため、k8owl はレビューしませんでした（head \`${shortSha}\`）。\n\n` +
       '変更ファイルの一覧と既存の会話を縮めても、claude-code-action に渡せる大きさに収まりませんでした。' +
       'PR を分けるか description を短くすると、次の push でレビューされます。',
     learningSaved: (file, branch) =>
@@ -42,12 +42,12 @@ export const MESSAGES: Record<Language, Messages> = {
     otherNotes: (count) => `Other notes (${count})`,
     heldByThreads: (count) =>
       `> Not approving: ${count} 🔴 / 🟡 thread(s) from earlier reviews are still unresolved. ` +
-      'Once they are addressed and resolved, comment `/pavo` for a fresh review.',
+      'Once they are addressed and resolved, comment `/k8owl` for a fresh review.',
     reducedNotice: (reductions) =>
       `> ℹ️ This PR is large, so the review was given less context: ${reductions.join('; ')}`,
     refutedNote: (note) => ` — refuted on re-check: ${note}`,
     oversizeNotice: (shortSha) =>
-      `⚠️ Pavo did not review this PR because its context is too large (head \`${shortSha}\`).\n\n` +
+      `⚠️ k8owl did not review this PR because its context is too large (head \`${shortSha}\`).\n\n` +
       'Even with the changed-file list and the existing conversation trimmed, it does not fit what claude-code-action can take. ' +
       'Split the PR or shorten the description, and the next push will be reviewed.',
     learningSaved: (file, branch) =>

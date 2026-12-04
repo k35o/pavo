@@ -48,7 +48,7 @@ const LINKED_ISSUE_LIMIT = 5;
 const LINKED_ISSUE_BODY_LIMIT = 1500;
 const COMMIT_MESSAGE_LIMIT = 20;
 
-export const META_MARKER_PATTERN = /<!-- pavo:meta (\{.*?\}) -->/gs;
+export const META_MARKER_PATTERN = /<!-- k8owl:meta (\{.*?\}) -->/gs;
 
 const SEVERITIES: ReadonlySet<Severity> = new Set(['critical', 'warning', 'suggestion']);
 
@@ -137,7 +137,7 @@ function fetchIssueComments(owner: string, name: string, number: number): any[] 
 /**
  * @param reviews GraphQL review nodes, in submission order
  * @param botName
- * @returns head SHA and diff fingerprint recorded by the newest Pavo review
+ * @returns head SHA and diff fingerprint recorded by the newest k8owl review
  */
 export function extractLastReviewMeta(
   reviews: any[],
@@ -190,15 +190,15 @@ export function summarizeThreads(
   const shaped: ThreadSummary[] = threads.map((thread) => {
     const comments = thread.comments.nodes;
     const root = comments[0] ?? {};
-    const byPavo = sameLogin(root.author?.login, botName);
-    const severity = byPavo ? parseFindingMarker(root.body)?.severity : undefined;
+    const byK8owl = sameLogin(root.author?.login, botName);
+    const severity = byK8owl ? parseFindingMarker(root.body)?.severity : undefined;
     return {
       rootId: root.databaseId ?? null,
       path: thread.path,
       line: thread.line ?? thread.originalLine ?? null,
       isResolved: thread.isResolved,
       isOutdated: thread.isOutdated,
-      byPavo,
+      byK8owl,
       severity: SEVERITIES.has(severity as Severity) ? (severity as Severity) : null,
       repliesTruncated: (thread.comments.totalCount ?? comments.length) > comments.length,
       comments: comments.map((comment: any) => ({
@@ -283,7 +283,7 @@ function main(): void {
   const fingerprint = diffFingerprint(files);
   const lastMeta = extractLastReviewMeta(rawReviews, botName);
   if (process.env.ON_DEMAND !== 'true' && lastMeta?.diff === fingerprint) {
-    notice(`The PR's own diff is unchanged since the review of ${lastMeta.sha}; skipping. Comment /pavo to review anyway.`);
+    notice(`The PR's own diff is unchanged since the review of ${lastMeta.sha}; skipping. Comment /k8owl to review anyway.`);
     setOutputs({ unchanged: 'true' });
     return;
   }

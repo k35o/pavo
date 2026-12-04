@@ -120,7 +120,7 @@ export function diagnose(messages: readonly unknown[]): Diagnosis {
     annotation = `${headline} 最終メッセージ: ${truncate(assistantText || 'なし')}`;
   }
 
-  const lines = ['### Pavo: Claude 実行の失敗診断', '', headline, ''];
+  const lines = ['### k8owl: Claude 実行の失敗診断', '', headline, ''];
   if (result) {
     const duration =
       typeof result.duration_ms === 'number' ? `${(result.duration_ms / 1000).toFixed(1)}s` : '-';

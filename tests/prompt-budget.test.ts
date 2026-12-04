@@ -68,7 +68,7 @@ const thread = (overrides: Partial<ThreadSummary>): ThreadSummary => ({
   line: 1,
   isResolved: false,
   isOutdated: false,
-  byPavo: true,
+  byK8owl: true,
   severity: 'warning',
   repliesTruncated: false,
   comments: [{ author: 'k8o-bot', isBot: true, body: '指摘' }],
@@ -84,8 +84,8 @@ const context = (overrides: Partial<ReviewContext> = {}): ReviewContext => ({
   lastReviewedSha: null,
   sameAsLastReview: false,
   changedSinceLastReview: null,
-  diffDir: '/home/runner/work/_temp/pavo/diff',
-  changedFilesPath: '/home/runner/work/_temp/pavo/changed-files.txt',
+  diffDir: '/home/runner/work/_temp/k8owl/diff',
+  changedFilesPath: '/home/runner/work/_temp/k8owl/changed-files.txt',
   changedFiles: [],
   ...overrides,
 });
@@ -150,7 +150,7 @@ test('削除と内容の変わらない rename は件数だけになり、全件
 
   assert.ok(prompt !== null);
   assert.ok(prompt.includes('全 1325 件。大きいため削除 709 件・内容の変わらない rename 534 件を省略'));
-  assert.ok(prompt.includes('`/home/runner/work/_temp/pavo/changed-files.txt`'));
+  assert.ok(prompt.includes('`/home/runner/work/_temp/k8owl/changed-files.txt`'));
   assert.ok(!prompt.includes('legacy-0.stories.tsx'));
   assert.ok(!prompt.includes('moved-0.module.css'));
   assert.deepEqual(reductions, ['削除されたファイルと内容の変わらない rename を件数だけにまとめた']);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 // Neutralize 閉じタグ偽装: untrusted テキストが自分を囲むフェンスを閉じられないようにする。
 export const sanitizeUntrusted = (text: string | null | undefined): string =>
-  (text ?? '').replaceAll('</pavo-', '<\\/pavo-');
+  (text ?? '').replaceAll('</k8owl-', '<\\/k8owl-');
 
 export const readIfExists = (file: string): string | null =>
   fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trimEnd() : null;
@@ -12,10 +12,10 @@ export const readIfExists = (file: string): string | null =>
 export function prDescriptionSection(prTitle: string, prBody: string): string {
   return (
     '## PR タイトルと description\n\n' +
-    '<pavo-pr-description>\n' +
+    '<k8owl-pr-description>\n' +
     `タイトル: ${sanitizeUntrusted(prTitle) || '(なし)'}\n\n` +
     `${sanitizeUntrusted(prBody) || '(empty)'}\n` +
-    '</pavo-pr-description>\n'
+    '</k8owl-pr-description>\n'
   );
 }
 

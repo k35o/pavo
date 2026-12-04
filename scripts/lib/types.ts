@@ -6,7 +6,7 @@ export type Severity = 'critical' | 'warning' | 'suggestion';
 
 export type Language = 'ja' | 'en';
 
-export interface PavoConfig {
+export interface K8owlConfig {
   instructions: string;
   extraPrompt: string;
   language: 'auto' | Language;
@@ -19,10 +19,10 @@ export interface PavoConfig {
 
 /**
  * The configuration every script after gate.ts reads: `auto` is already
- * resolved against the PR, so the prompts and the fixed text Pavo posts agree
+ * resolved against the PR, so the prompts and the fixed text k8owl posts agree
  * on one language.
  */
-export type ReviewConfig = Omit<PavoConfig, 'language'> & { language: Language };
+export type ReviewConfig = Omit<K8owlConfig, 'language'> & { language: Language };
 
 /** One element of the structured review output's `comments[]`. */
 export interface ReviewFinding {
@@ -49,7 +49,7 @@ export interface ThreadSummary {
   line: number | null;
   isResolved: boolean;
   isOutdated: boolean;
-  byPavo: boolean;
+  byK8owl: boolean;
   severity: Severity | null;
   repliesTruncated: boolean;
   comments: ThreadComment[];

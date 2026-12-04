@@ -1,6 +1,6 @@
 // Instruction resolution: dependency graph from instructions/index.json,
 // plus `./`-prefixed entries resolved against the target repo workspace so
-// callers can keep their own viewpoint files without forking Pavo.
+// callers can keep their own viewpoint files without forking k8owl.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +15,7 @@ export function skillsDir(actionPath: string): string {
 }
 
 /**
- * @param actionPath pavo repo checkout
+ * @param actionPath k8owl repo checkout
  * @param requested comma-separated names / `./` workspace paths
  * @returns absolute instruction file paths and the practices skill names
  *   they pull in, each in load order with duplicates removed

@@ -16,10 +16,10 @@ import { resolveThreadsByRootIds } from './lib/threads.ts';
 import { requireEnv } from './lib/env.ts';
 import type { Language, ReviewConfig } from './lib/types.ts';
 
-const LEARNINGS_PATH = '.github/pavo-learnings.md';
+const LEARNINGS_PATH = '.github/k8owl-learnings.md';
 // A dedicated branch, not the default branch: rulesets like "changes must be
 // made through a pull request" reject direct commits to main with HTTP 409.
-const LEARNINGS_BRANCH = 'pavo/learnings';
+const LEARNINGS_BRANCH = 'k8owl/learnings';
 
 /** Structured conversation output validated against schemas/reply.json. */
 interface ReplyOutput {
@@ -60,7 +60,7 @@ function ensureLearningsBranch(repo: string): boolean {
 }
 
 /**
- * Append a learning to .github/pavo-learnings.md on the pavo/learnings branch.
+ * Append a learning to .github/k8owl-learnings.md on the k8owl/learnings branch.
  * Requires Contents: Read & write on the GitHub App; degrades gracefully.
  * @returns an error description, or null on success
  */
@@ -76,12 +76,12 @@ function saveLearning(repo: string, prNumber: string, learning: string, language
   );
   const previous = existing?.content
     ? Buffer.from(existing.content, 'base64').toString('utf8')
-    : '# Pavo learnings\n\nレビューのやり取りから蓄積された、このリポジトリ固有の方針メモ。\n';
+    : '# k8owl learnings\n\nレビューのやり取りから蓄積された、このリポジトリ固有の方針メモ。\n';
   const date = new Date().toISOString().slice(0, 10);
   const next = `${previous.trimEnd()}\n\n- ${date} (#${prNumber}): ${learning.trim()}\n`;
 
   const payload = {
-    message: `chore(pavo): record a review learning from #${prNumber}`,
+    message: `chore(k8owl): record a review learning from #${prNumber}`,
     content: Buffer.from(next, 'utf8').toString('base64'),
     branch: LEARNINGS_BRANCH,
     ...(existing?.sha ? { sha: existing.sha } : {}),
@@ -140,7 +140,7 @@ function main(): void {
   }
 
   addStepSummary(
-    `### Pavo reply\n\nthread ${rootId} に返信しました（resolve: ${resolved}, learning: ${learningSaved ? 'saved' : output.remember ? 'failed' : 'none'}）。\n`,
+    `### k8owl reply\n\nthread ${rootId} に返信しました（resolve: ${resolved}, learning: ${learningSaved ? 'saved' : output.remember ? 'failed' : 'none'}）。\n`,
   );
 }
 

@@ -9,7 +9,7 @@ const REPO = 'k35o/example';
 const OPTIONS: GateOptions = {
   botName: BOT,
   repository: REPO,
-  skipLabel: 'pavo:skip',
+  skipLabel: 'k8owl:skip',
   reviewDrafts: false,
   allowBots: [],
   disabled: false,
@@ -68,7 +68,7 @@ test('draft はスキップ、review_drafts で解除、ready_for_review は rev
 
 test('skip label / cross-repo PR / kill switch はスキップ', () => {
   assert.equal(
-    decide(prEvent('opened', { labels: [{ name: 'pavo:skip' }] }), OPTIONS, DEPS).mode,
+    decide(prEvent('opened', { labels: [{ name: 'k8owl:skip' }] }), OPTIONS, DEPS).mode,
     'skip',
   );
   // head が別リポジトリ（本物の fork PR）
@@ -113,20 +113,20 @@ test('review_requested は自 bot 宛のときだけ review', () => {
   assert.equal(decide(forHuman, OPTIONS, DEPS).mode, 'skip');
 });
 
-test('/pavo コマンドは PR を取得して review（draft と skip label より優先）', () => {
+test('/k8owl コマンドは PR を取得して review（draft と skip label より優先）', () => {
   const event: GateEvent = {
     name: 'issue_comment',
     payload: {
       action: 'created',
       sender: { type: 'User', login: 'k8o' },
-      comment: { body: '/pavo review', author_association: 'OWNER' },
+      comment: { body: '/k8owl review', author_association: 'OWNER' },
       issue: { number: 9, pull_request: {} },
     },
   };
   const deps: GateDeps = {
     fetchPullRequest: (number) => {
       assert.equal(number, 9);
-      return pr({ number: 9, draft: true, labels: [{ name: 'pavo:skip' }] });
+      return pr({ number: 9, draft: true, labels: [{ name: 'k8owl:skip' }] });
     },
   };
   const result = decide(event, OPTIONS, deps) as Extract<GateDecision, { mode: 'review' }>;
@@ -134,13 +134,13 @@ test('/pavo コマンドは PR を取得して review（draft と skip label よ
   assert.equal(result.onDemand, true);
 });
 
-test('/pavo は信頼できる association 以外を拒否、通常コメントは無視', () => {
+test('/k8owl は信頼できる association 以外を拒否、通常コメントは無視', () => {
   const base: GateEvent = {
     name: 'issue_comment',
     payload: {
       action: 'created',
       sender: { type: 'User', login: 'someone' },
-      comment: { body: '/pavo', author_association: 'NONE' },
+      comment: { body: '/k8owl', author_association: 'NONE' },
       issue: { number: 9, pull_request: {} },
     },
   };
@@ -177,7 +177,7 @@ test('レビューコメント返信は convo、トップレベルコメント�
   assert.equal(decide(crossRepo, OPTIONS, DEPS).mode, 'skip');
 });
 
-test('pavo:deep ラベルで opus に切り替わる', () => {
-  assert.equal(resolveModel('sonnet', ['pavo:deep']), 'opus');
+test('k8owl:deep ラベルで opus に切り替わる', () => {
+  assert.equal(resolveModel('sonnet', ['k8owl:deep']), 'opus');
   assert.equal(resolveModel('sonnet', []), 'sonnet');
 });

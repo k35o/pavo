@@ -7,7 +7,7 @@
 // stale APPROVEs *after* the new review exists, and thread resolution.
 //
 // Required env: REPO, PR_NUMBER, HEAD_SHA, BOT_NAME, CONFIG, STRUCTURED_OUTPUT
-// Optional env: RUN_URL, PAVO_REF, CONTEXT_FILE, VERIFY_OUTPUT, PROMPT_REDUCTIONS
+// Optional env: RUN_URL, K8OWL_REF, CONTEXT_FILE, VERIFY_OUTPUT, PROMPT_REDUCTIONS
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -156,7 +156,7 @@ export function partitionComments(
 
 /**
  * @param inline kept inline comments
- * @param selfAuthored the PR was opened by the same actor Pavo posts as.
+ * @param selfAuthored the PR was opened by the same actor k8owl posts as.
  *   GitHub rejects an APPROVE on your own pull request with a 422, which
  *   fails the whole POST — including the retry — so the review is lost
  *   entirely rather than merely unapproved.
@@ -177,7 +177,7 @@ export function decideEvent(
 }
 
 /**
- * Pavo's own 🔴/🟡 threads that stay open after this run. A finding raised
+ * k8owl's own 🔴/🟡 threads that stay open after this run. A finding raised
  * in an earlier review keeps blocking APPROVE until the thread is resolved,
  * even when this run's reviewer did not repeat it.
  *
@@ -186,7 +186,7 @@ export function decideEvent(
 export function countOpenBlockingThreads(threads: ThreadSummary[], resolving: number[]): number {
   return threads.filter(
     (thread) =>
-      thread.byPavo &&
+      thread.byK8owl &&
       !thread.isResolved &&
       thread.severity !== null &&
       BLOCKING.has(thread.severity) &&
@@ -251,7 +251,7 @@ export function buildReviewBody({
   if (reductions.length > 0) {
     body += `\n\n${text.reducedNotice(reductions)}`;
   }
-  return `${body}\n\n<!-- pavo:meta ${JSON.stringify(meta)} -->`;
+  return `${body}\n\n<!-- k8owl:meta ${JSON.stringify(meta)} -->`;
 }
 
 /**
@@ -325,7 +325,7 @@ function fetchFileLines(repo: string, prNumber: string): Map<string, PatchLines 
 }
 
 /**
- * Whether the PR was opened by the App Pavo posts as. True whenever the same
+ * Whether the PR was opened by the App k8owl posts as. True whenever the same
  * App also files PRs — a self-hosted Renovate, a release bot — in which case
  * every review of those PRs must be a COMMENT.
  */
@@ -358,7 +358,7 @@ function dismissStaleApprovals(
         'PUT',
         `repos/${repo}/pulls/${prNumber}/reviews/${review.id}/dismissals`,
         '-f',
-        'message=Superseded by a fresh Pavo review.',
+        'message=Superseded by a fresh k8owl review.',
         '-f',
         'event=DISMISS',
       ],
@@ -386,7 +386,7 @@ function main(): void {
   const { inline, demoted, dropped } = partition;
   dropNoopSuggestions(inline);
 
-  // pavo:deep only — the fresh-context verifier's verdicts arrive here.
+  // k8owl:deep only — the fresh-context verifier's verdicts arrive here.
   // Applied before decideEvent so a refuted 🔴/🟡 no longer blocks APPROVE.
   if (process.env.VERIFY_OUTPUT) {
     try {
@@ -422,7 +422,7 @@ function main(): void {
     diff: context?.diffFingerprint ?? '',
     instructions: config.instructions,
     model: config.model,
-    ref: process.env.PAVO_REF ?? '',
+    ref: process.env.K8OWL_REF ?? '',
     run: process.env.RUN_URL ?? '',
   };
   const reductions = JSON.parse(process.env.PROMPT_REDUCTIONS || '[]') as string[];
@@ -487,7 +487,7 @@ function main(): void {
   const counts = { critical: 0, warning: 0, suggestion: 0 };
   for (const comment of inline) counts[comment.severity] += 1;
   addStepSummary(
-    `### Pavo review\n\n` +
+    `### k8owl review\n\n` +
       `| event | 🔴 | 🟡 | 🔵 | demoted | dropped | resolved |\n` +
       `| --- | --- | --- | --- | --- | --- | --- |\n` +
       `| ${event} | ${counts.critical} | ${counts.warning} | ${counts.suggestion} | ${demoted.length} | ${dropped.length} | ${resolvedCount} |\n`,
