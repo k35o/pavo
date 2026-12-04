@@ -1,7 +1,7 @@
-export const FINDING_MARKER_PATTERN = /<!-- pavo:finding (\{.*?\}) -->/gs;
+export const FINDING_MARKER_PATTERN = /<!-- k8owl:finding (\{.*?\}) -->/gs;
 
 export function renderFindingMarker(severity: string, confidence: number): string {
-  return `<!-- pavo:finding ${JSON.stringify({ severity, confidence })} -->`;
+  return `<!-- k8owl:finding ${JSON.stringify({ severity, confidence })} -->`;
 }
 
 export function parseFindingMarker(

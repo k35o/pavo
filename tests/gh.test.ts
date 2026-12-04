@@ -16,7 +16,7 @@ let fakeBin: string;
 let originalPath: string | undefined;
 
 before(() => {
-  fakeBin = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-fake-gh-'));
+  fakeBin = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-fake-gh-'));
   fs.writeFileSync(
     path.join(fakeBin, 'gh'),
     `#!/bin/sh\nprintf '%s' '${BODY}'\necho '${SUMMARY}' >&2\nexit 1\n`,

@@ -43,10 +43,10 @@ test('不正な値は throw する', () => {
   assert.throws(() => resolveConfig({}, { model: 'opus; rm -rf /' }), /Invalid model/);
 });
 
-test('pavo.json の未知キーは throw する（typo が黙ってデフォルトに落ちない）', () => {
+test('k8owl.json の未知キーは throw する（typo が黙ってデフォルトに落ちない）', () => {
   assert.throws(() => resolveConfig({}, { min_severty: 'warning' }), /Unknown key .*min_severty/);
   // $schema はエディタ支援の慣習として許容する
-  assert.equal(resolveConfig({}, { $schema: 'https://example.com/pavo.json' }).approve, true);
+  assert.equal(resolveConfig({}, { $schema: 'https://example.com/k8owl.json' }).approve, true);
 });
 
 test('parseRepoConfig: オブジェクト以外の JSON と壊れた JSON は throw する', () => {

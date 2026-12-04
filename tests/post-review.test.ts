@@ -14,9 +14,9 @@ import {
   renderCommentBody,
   sanitizeSuggestion,
 } from '../scripts/post-review.ts';
-import type { PavoConfig, ReviewFinding, ThreadSummary } from '../scripts/lib/types.ts';
+import type { K8owlConfig, ReviewFinding, ThreadSummary } from '../scripts/lib/types.ts';
 
-const CONFIG: Pick<PavoConfig, 'ignore' | 'minSeverity' | 'approve'> = {
+const CONFIG: Pick<K8owlConfig, 'ignore' | 'minSeverity' | 'approve'> = {
   ignore: ['*.lock'],
   minSeverity: 'suggestion',
   approve: true,
@@ -122,7 +122,7 @@ const thread = (overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({
   line: 2,
   isResolved: false,
   isOutdated: false,
-  byPavo: true,
+  byK8owl: true,
   severity: 'warning',
   repliesTruncated: false,
   comments: [],
@@ -135,7 +135,7 @@ test('countOpenBlockingThreads: 未解決の自分の 🔴/🟡 スレッドを�
     thread({ rootId: 2, severity: 'warning' }),
     thread({ rootId: 3, severity: 'suggestion' }),
     thread({ rootId: 4, isResolved: true }),
-    thread({ rootId: 5, byPavo: false }),
+    thread({ rootId: 5, byK8owl: false }),
     thread({ rootId: 6, severity: null }),
   ];
   assert.equal(countOpenBlockingThreads(threads, []), 2);
@@ -241,7 +241,7 @@ test('buildReviewBody: demote 一覧と meta マーカーを含む', () => {
   assert.ok(body.includes('<details>'));
   assert.ok(body.includes('その他の観察 (1)'));
   assert.ok(body.includes('- 🔵 `src/a.ts:2` — x が漏れています\n'));
-  assert.match(body, /<!-- pavo:meta \{"sha":"abc"/);
+  assert.match(body, /<!-- k8owl:meta \{"sha":"abc"/);
 });
 
 test('buildReviewBody: 投稿した指摘の件数を summary の前に 1 行で付ける', () => {
@@ -366,7 +366,7 @@ test('finding マーカーは parseFindingMarker で roundtrip し、strip で�
   const body = renderCommentBody(comment({ severity: 'warning', confidence: 87 }));
   assert.deepEqual(parseFindingMarker(body), { severity: 'warning', confidence: 87 });
   assert.equal(parseFindingMarker('マーカーなし'), null);
-  assert.ok(!stripFindingMarkers(body).includes('pavo:finding'));
+  assert.ok(!stripFindingMarkers(body).includes('k8owl:finding'));
 });
 
 test('meta マーカーは extractLastReviewMeta で roundtrip する', () => {

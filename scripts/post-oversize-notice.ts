@@ -18,7 +18,7 @@ import { requireEnv } from './lib/env.ts';
 import { MESSAGES } from './lib/messages.ts';
 import type { Language, ReviewConfig } from './lib/types.ts';
 
-const OVERSIZE_MARKER = '<!-- pavo:oversize -->';
+const OVERSIZE_MARKER = '<!-- k8owl:oversize -->';
 
 export function buildOversizeNotice({
   headSha,

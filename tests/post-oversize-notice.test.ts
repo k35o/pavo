@@ -11,7 +11,7 @@ const notice = buildOversizeNotice({
 });
 
 test('buildOversizeNotice: レビューしなかったことと対象の commit・run を書く', () => {
-  assert.ok(notice.includes('Pavo はレビューしませんでした'));
+  assert.ok(notice.includes('k8owl はレビューしませんでした'));
   assert.ok(notice.includes('`f25ce8c`'));
   assert.ok(notice.includes('https://github.com/k35o/k8o/actions/runs/1'));
 });
@@ -22,7 +22,7 @@ test('buildOversizeNotice: en では英語で書き、更新用の目印は同�
     runUrl: '',
     language: 'en',
   });
-  assert.ok(english.startsWith('⚠️ Pavo did not review this PR'));
+  assert.ok(english.startsWith('⚠️ k8owl did not review this PR'));
   assert.equal(findOversizeNotice([{ id: 5, user: { login: BOT_NAME }, body: english }], BOT_NAME), 5);
 });
 
@@ -40,6 +40,6 @@ test('findOversizeNotice: 他人のコメントは目印を含んでも対象に
 });
 
 test('findOversizeNotice: 自分のコメントでも目印のないもの（失敗通知など）は対象にしない', () => {
-  const comments = [{ id: 4, user: { login: BOT_NAME }, body: '⚠️ Pavo の実行が失敗しました: https://example.com' }];
+  const comments = [{ id: 4, user: { login: BOT_NAME }, body: '⚠️ k8owl の実行が失敗しました: https://example.com' }];
   assert.equal(findOversizeNotice(comments, BOT_NAME), null);
 });

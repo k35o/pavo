@@ -7,7 +7,7 @@ import test from 'node:test';
 import { setOutputs } from '../scripts/lib/actions.ts';
 
 test('setOutputs: 単一行は key=value、複数行はランダム区切りの heredoc になる', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-out-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k8owl-out-'));
   const file = path.join(dir, 'output');
   fs.writeFileSync(file, '');
   const original = process.env.GITHUB_OUTPUT;

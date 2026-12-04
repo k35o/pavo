@@ -24,7 +24,7 @@
       "pinDigests": false
     },
     {
-      "description": "pavo.yml の自己参照は @main のまま保つ（理由は pavo.yml のコメント）",
+      "description": "k8owl.yml の自己参照は @main のまま保つ（理由は k8owl.yml のコメント）",
       "matchPackageNames": ["k35o/pavo"],
       "pinDigests": false
     }

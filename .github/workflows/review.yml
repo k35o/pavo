@@ -1,12 +1,12 @@
-# Pavo's entry point. Target repos call this reusable workflow, so the job-level
+# k8owl's entry point. Target repos call this reusable workflow, so the job-level
 # boilerplate (concurrency, fork skip, timeout, permissions, App token minting)
 # lives here once instead of in N copied workflows.
 #
 # Caller example:
 #   jobs:
-#     pavo:
-#       if: ${{ github.event_name != 'issue_comment' || startsWith(github.event.comment.body, '/pavo') }}
-#       uses: k35o/pavo/.github/workflows/review.yml@main
+#     k8owl:
+#       if: ${{ github.event_name != 'issue_comment' || startsWith(github.event.comment.body, '/k8owl') }}
+#       uses: k35o/k8owl/.github/workflows/review.yml@main
 #       with:
 #         instructions: default,nextjs
 #       secrets:
@@ -17,7 +17,7 @@
 # Expects org/repo secrets: K35O_BOT_CLIENT_ID, K35O_BOT_PRIVATE_KEY,
 # CLAUDE_CODE_OAUTH_TOKEN. Passing them explicitly (as above) keeps the rest
 # of the caller's secrets out of this workflow; `secrets: inherit` also works.
-name: Pavo Review
+name: k8owl Review
 
 on:
   workflow_call:
@@ -30,7 +30,7 @@ on:
         default: ''
       skip_label:
         type: string
-        default: 'pavo:skip'
+        default: 'k8owl:skip'
       model:
         type: string
         default: 'sonnet'
@@ -64,7 +64,7 @@ on:
         required: true
 
 jobs:
-  pavo:
+  k8owl:
     # Cross-repository (true fork) PRs cannot see secrets, so the App token
     # step would fail anyway. head.repo.fork is NOT this check: it is true for
     # every in-repo PR on a repository that is itself a fork.
@@ -93,33 +93,33 @@ jobs:
     # is reviewed. comment.id keeps each reply/command run in its own group —
     # without it, two quick replies cancel each other and the first is lost.
     concurrency:
-      group: pavo-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || 'pr' }}
+      group: k8owl-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}-${{ github.event.comment.id || 'pr' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
-      # Org-level kill switch: set the PAVO_DISABLED variable to 'true' to stop
-      # every Pavo run at the gate (e.g. while rolling back a bad change).
-      PAVO_DISABLED: ${{ vars.PAVO_DISABLED || 'false' }}
+      # Org-level kill switch: set the K8OWL_DISABLED variable to 'true' to stop
+      # every k8owl run at the gate (e.g. while rolling back a bad change).
+      K8OWL_DISABLED: ${{ vars.K8OWL_DISABLED || 'false' }}
     steps:
-      # Pavo's scripts come from the commit this workflow was loaded from, so
+      # k8owl's scripts come from the commit this workflow was loaded from, so
       # the caller's one SHA pin decides everything that runs. Delegating to a
-      # separate `uses: k35o/pavo@<sha>` action instead meant hard-coding that
+      # separate `uses: k35o/k8owl@<sha>` action instead meant hard-coding that
       # SHA here (`uses:` takes no expressions), and a commit cannot name its
       # own SHA, so callers always ran the action one version behind.
       - uses: actions/checkout@v7.0.1
         with:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
-          path: .pavo
+          path: .k8owl
           persist-credentials: false
           submodules: true
 
       # The PR checkout below empties the workspace.
-      - run: mv .pavo "${RUNNER_TEMP}/pavo-src"
+      - run: mv .k8owl "${RUNNER_TEMP}/k8owl-src"
 
       # The same App often runs Renovate or other automation with far broader
-      # installation permissions, so the token is cut down to what Pavo uses.
+      # installation permissions, so the token is cut down to what k8owl uses.
       # Only a review-thread reply can save a learning (a commit to the
-      # pavo/learnings branch), so only that event gets contents: write.
+      # k8owl/learnings branch), so only that event gets contents: write.
       - id: app-token
         uses: actions/create-github-app-token@v3.4.0
         with:
@@ -130,7 +130,7 @@ jobs:
           permission-issues: read
 
       # All trigger/config logic lives in gate.ts so it is unit-testable.
-      # Repo-side .github/pavo.json (if any) is merged over the inputs here.
+      # Repo-side .github/k8owl.json (if any) is merged over the inputs here.
       - id: gate
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -145,10 +145,10 @@ jobs:
           IGNORE_PATHS: ${{ inputs.ignore_paths }}
           ALLOW_BOTS: ${{ inputs.allow_bots }}
           REVIEW_DRAFTS: ${{ inputs.review_drafts }}
-          OUT_DIR: ${{ runner.temp }}/pavo
+          OUT_DIR: ${{ runner.temp }}/k8owl
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/gate.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/gate.ts"
 
       # Fail fast with actionable errors before burning a Claude session:
       # a missing App installation otherwise surfaces as a 403 on the very
@@ -180,11 +180,11 @@ jobs:
 
       # The claude_args block is the security boundary for both Claude
       # invocations (read-only tools, .git/ deny, no PR-side settings), so it is
-      # defined exactly once. MODEL comes from gate so the pavo:deep label
+      # defined exactly once. MODEL comes from gate so the k8owl:deep label
       # override applies. --setting-sources user: never load .claude/settings.json
       # (hooks) from the checked-out PR. Read/Grep are denied on .git/ because
       # claude-code-action configures git auth with the App token in .git/config.
-      # The allowlist has no write or gh-api tools; posting is done by Pavo's
+      # The allowlist has no write or gh-api tools; posting is done by k8owl's
       # scripts.
       - id: claude-args
         if: steps.gate.outputs.mode != 'skip'
@@ -198,7 +198,7 @@ jobs:
             convo) max_turns=30 schema=reply.json ;;
             *) echo "::error::unexpected mode ${MODE}"; exit 1 ;;
           esac
-          delim="PAVO_ARGS_$(openssl rand -hex 16)"
+          delim="K8OWL_ARGS_$(openssl rand -hex 16)"
           {
             echo "claude_args<<${delim}"
             echo "--model ${MODEL}"
@@ -206,7 +206,7 @@ jobs:
             echo "--setting-sources user"
             echo "--allowedTools \"Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*)\""
             echo "--disallowedTools \"Read(./.git/**),Grep(./.git/**)\""
-            echo "--json-schema '$(jq -c . "${RUNNER_TEMP}/pavo-src/scripts/schemas/${schema}")'"
+            echo "--json-schema '$(jq -c . "${RUNNER_TEMP}/k8owl-src/scripts/schemas/${schema}")'"
             echo "${delim}"
           } >> "$GITHUB_OUTPUT"
           {
@@ -216,7 +216,7 @@ jobs:
             echo "--setting-sources user"
             echo "--allowedTools \"Read,Grep,Glob,Bash(gh pr diff:*),Bash(gh pr view:*)\""
             echo "--disallowedTools \"Read(./.git/**),Grep(./.git/**)\""
-            echo "--json-schema '$(jq -c . "${RUNNER_TEMP}/pavo-src/scripts/schemas/verify.json")'"
+            echo "--json-schema '$(jq -c . "${RUNNER_TEMP}/k8owl-src/scripts/schemas/verify.json")'"
             echo "${delim}"
           } >> "$GITHUB_OUTPUT"
 
@@ -242,18 +242,18 @@ jobs:
           PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
           BOT_NAME: ${{ steps.bot.outputs.name }}
           HEAD_SHA: ${{ steps.gate.outputs.head_sha }}
-          OUT_DIR: ${{ runner.temp }}/pavo
+          OUT_DIR: ${{ runner.temp }}/k8owl
           ON_DEMAND: ${{ steps.gate.outputs.on_demand }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/collect-context.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/collect-context.ts"
 
       # Every later review-path step keys off review-prompt's skip output, so
       # leaving this step out is enough to stop the review.
       - id: review-prompt
         if: steps.gate.outputs.mode == 'review' && steps.context.outputs.unchanged == 'false'
         env:
-          ACTION_PATH: ${{ runner.temp }}/pavo-src
+          ACTION_PATH: ${{ runner.temp }}/k8owl-src
           CONFIG: ${{ steps.gate.outputs.config }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
@@ -267,7 +267,7 @@ jobs:
           CONVENTIONS_FILE: ${{ steps.gate.outputs.conventions_file }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/build-review-prompt.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/build-review-prompt.ts"
 
       # A prompt that cannot fit claude-code-action's env limit even after
       # build-review-prompt.ts shrank it would fail to start the process, so
@@ -283,7 +283,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/post-oversize-notice.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/post-oversize-notice.ts"
 
       - id: claude-review
         if: steps.gate.outputs.mode == 'review' && steps.review-prompt.outputs.skip == 'false'
@@ -297,7 +297,7 @@ jobs:
           prompt: ${{ steps.review-prompt.outputs.prompt }}
           claude_args: ${{ steps.claude-args.outputs.claude_args }}
 
-      # Under the pavo:deep label, a fresh session sees only the 🔴/🟡 findings
+      # Under the k8owl:deep label, a fresh session sees only the 🔴/🟡 findings
       # (not the reviewing session's reasoning) and tries to refute each one;
       # post-review.ts demotes the refuted findings. Clean reviews skip this.
       # continue-on-error: a broken verification pass must degrade to posting
@@ -312,7 +312,7 @@ jobs:
           CONFIG: ${{ steps.gate.outputs.config }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/build-verify-prompt.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/build-verify-prompt.ts"
 
       - id: claude-verify
         if: steps.gate.outputs.mode == 'review' && steps.gate.outputs.deep == 'true' && steps.verify-prompt.outputs.skip == 'false'
@@ -340,10 +340,10 @@ jobs:
           VERIFY_OUTPUT: ${{ steps.claude-verify.outputs.structured_output }}
           PROMPT_REDUCTIONS: ${{ steps.review-prompt.outputs.reductions }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          PAVO_REF: ${{ job.workflow_sha }}
+          K8OWL_REF: ${{ job.workflow_sha }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/post-review.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/post-review.ts"
 
       # ===== conversation path =====
 
@@ -351,7 +351,7 @@ jobs:
         if: steps.gate.outputs.mode == 'convo'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          ACTION_PATH: ${{ runner.temp }}/pavo-src
+          ACTION_PATH: ${{ runner.temp }}/k8owl-src
           CONFIG: ${{ steps.gate.outputs.config }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
@@ -362,7 +362,7 @@ jobs:
           REPO_CONTEXT_FILE: ${{ steps.gate.outputs.repo_context_file }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/build-conversation-prompt.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/build-conversation-prompt.ts"
 
       - id: claude-convo
         if: steps.gate.outputs.mode == 'convo' && steps.convo-prompt.outputs.skip == 'false'
@@ -387,7 +387,7 @@ jobs:
           CONFIG: ${{ steps.gate.outputs.config }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/post-reply.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/post-reply.ts"
 
       # ===== failure notification =====
 
@@ -400,12 +400,12 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file || steps.claude-convo.outputs.execution_file }}
         run: |
           set -euo pipefail
-          node "${RUNNER_TEMP}/pavo-src/scripts/diagnose-claude-failure.ts"
+          node "${RUNNER_TEMP}/k8owl-src/scripts/diagnose-claude-failure.ts"
 
       # A red Actions badge is easy to miss in solo operation; leave a trace on
       # the PR itself. `|| true` — never mask the original failure. The event
       # payload fallback covers gate crashing before it could emit pr_number
-      # (e.g. invalid .github/pavo.json).
+      # (e.g. invalid .github/k8owl.json).
       - if: failure() && steps.gate.outputs.mode != 'skip' && (steps.gate.outputs.pr_number || github.event.pull_request.number || github.event.issue.number)
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -414,5 +414,5 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          jq -n --arg body "⚠️ Pavo の実行が失敗しました: ${RUN_URL}" '{body: $body}' \
+          jq -n --arg body "⚠️ k8owl の実行が失敗しました: ${RUN_URL}" '{body: $body}' \
             | gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" --input - || true

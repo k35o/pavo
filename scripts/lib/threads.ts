@@ -1,8 +1,8 @@
-// Resolve Pavo-owned review threads via GraphQL.
+// Resolve k8owl-owned review threads via GraphQL.
 //
 // Shared by post-review.ts (bulk resolve after posting a review) and
 // post-reply.ts (single thread after a reply). Only threads whose root
-// comment Pavo itself wrote are ever resolved — never human discussions.
+// comment k8owl itself wrote are ever resolved — never human discussions.
 
 import { warning } from './actions.ts';
 import { sameLogin } from './bot.ts';

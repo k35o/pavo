@@ -18,9 +18,9 @@ test('sameLogin は GraphQL / REST の表記差を吸収する', () => {
 
 test('extractLastReviewMeta: サフィックスなし login の bot レビューからマーカーを拾う', () => {
   const reviews = [
-    { author: { login: 'k35o-bot' }, body: 'old <!-- pavo:meta {"sha":"aaaaaaa"} -->' },
-    { author: { login: 'k8o' }, body: 'human <!-- pavo:meta {"sha":"1234abc"} -->' },
-    { author: { login: 'k35o-bot' }, body: 'new <!-- pavo:meta {"sha":"bbbbbbb","diff":"f00d"} -->' },
+    { author: { login: 'k35o-bot' }, body: 'old <!-- k8owl:meta {"sha":"aaaaaaa"} -->' },
+    { author: { login: 'k8o' }, body: 'human <!-- k8owl:meta {"sha":"1234abc"} -->' },
+    { author: { login: 'k35o-bot' }, body: 'new <!-- k8owl:meta {"sha":"bbbbbbb","diff":"f00d"} -->' },
   ];
   assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), { sha: 'bbbbbbb', diff: 'f00d' });
   assert.equal(extractLastReviewMeta([], BOT_NAME), null);
@@ -31,15 +31,15 @@ test('extractLastReviewMeta: サフィックスなし login の bot レビュー
 });
 
 test('extractLastReviewMeta: diff を記録していない古いマーカーは diff を null にする', () => {
-  const reviews = [{ author: { login: 'k35o-bot' }, body: '<!-- pavo:meta {"sha":"aaaaaaa"} -->' }];
+  const reviews = [{ author: { login: 'k35o-bot' }, body: '<!-- k8owl:meta {"sha":"aaaaaaa"} -->' }];
   assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), { sha: 'aaaaaaa', diff: null });
 });
 
 test('extractLastReviewMeta: commit 形式でない sha のマーカーは無視して古い正当なマーカーに戻る', () => {
   // レビュー本文は後から編集できるため、compare API のパスに流れる sha は形式検証する
   const reviews = [
-    { author: { login: 'k35o-bot' }, body: '<!-- pavo:meta {"sha":"aaaaaaa"} -->' },
-    { author: { login: 'k35o-bot' }, body: '<!-- pavo:meta {"sha":"../../evil"} -->' },
+    { author: { login: 'k35o-bot' }, body: '<!-- k8owl:meta {"sha":"aaaaaaa"} -->' },
+    { author: { login: 'k35o-bot' }, body: '<!-- k8owl:meta {"sha":"../../evil"} -->' },
   ];
   assert.equal(extractLastReviewMeta(reviews, BOT_NAME)?.sha, 'aaaaaaa');
 });
@@ -70,7 +70,7 @@ test('diffFingerprint: patch のないファイルは blob の SHA で見分け�
   assert.notEqual(diffFingerprint([binary]), diffFingerprint([{ ...binary, sha: 'bbb' }]));
 });
 
-test('summarizeThreads: byPavo / isBot がサフィックスなし login でも立ち、切り詰めを記録する', () => {
+test('summarizeThreads: byK8owl / isBot がサフィックスなし login でも立ち、切り詰めを記録する', () => {
   const threads = [
     {
       isResolved: false,
@@ -100,7 +100,7 @@ test('summarizeThreads: byPavo / isBot がサフィックスなし login でも�
   ];
   const { threads: shaped, dropped } = summarizeThreads(threads, BOT_NAME);
   assert.equal(dropped, 0);
-  assert.equal(shaped[0]!.byPavo, true);
+  assert.equal(shaped[0]!.byK8owl, true);
   assert.equal(shaped[0]!.rootId, 101);
   assert.equal(shaped[0]!.repliesTruncated, true);
   assert.equal(shaped[0]!.comments[0]!.isBot, true);
@@ -120,9 +120,9 @@ const threadWithRoot = (login: string, body: string) => ({
   comments: { totalCount: 1, nodes: [{ databaseId: 301, author: { login }, body }] },
 });
 
-test('summarizeThreads: Pavo のスレッドは root コメントのマーカーから severity を読み、本文からは消す', () => {
+test('summarizeThreads: k8owl のスレッドは root コメントのマーカーから severity を読み、本文からは消す', () => {
   const { threads } = summarizeThreads(
-    [threadWithRoot('k35o-bot', '🟡 例外が握りつぶされます\n\n<!-- pavo:finding {"severity":"warning","confidence":90} -->')],
+    [threadWithRoot('k35o-bot', '🟡 例外が握りつぶされます\n\n<!-- k8owl:finding {"severity":"warning","confidence":90} -->')],
     BOT_NAME,
   );
   assert.equal(threads[0]!.severity, 'warning');
@@ -133,8 +133,8 @@ test('summarizeThreads: マーカーのないスレッド、廃止した praise�
   const { threads } = summarizeThreads(
     [
       threadWithRoot('k35o-bot', '🔴 マーカー導入前の指摘'),
-      threadWithRoot('k35o-bot', '👍 <!-- pavo:finding {"severity":"praise","confidence":90} -->'),
-      threadWithRoot('k8o', '<!-- pavo:finding {"severity":"critical","confidence":95} -->'),
+      threadWithRoot('k35o-bot', '👍 <!-- k8owl:finding {"severity":"praise","confidence":90} -->'),
+      threadWithRoot('k8o', '<!-- k8owl:finding {"severity":"critical","confidence":95} -->'),
     ],
     BOT_NAME,
   );

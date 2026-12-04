@@ -1,9 +1,9 @@
-// Effective review configuration: defaults <- workflow inputs <- .github/pavo.json.
+// Effective review configuration: defaults <- workflow inputs <- .github/k8owl.json.
 //
 // The repo-side file wins over workflow inputs so per-repo tuning lives next to
 // the reviewed code instead of in caller workflow YAML.
 
-import type { Language, PavoConfig, Severity } from './types.ts';
+import type { Language, K8owlConfig, Severity } from './types.ts';
 
 const SEVERITIES: Severity[] = ['suggestion', 'warning', 'critical'];
 
@@ -44,7 +44,7 @@ export interface ConfigInputs {
   ignorePaths?: string | undefined;
 }
 
-/** Loosely-typed shape of .github/pavo.json (user-authored). */
+/** Loosely-typed shape of .github/k8owl.json (user-authored). */
 export type RepoConfig = Record<string, unknown>;
 
 // `$schema` is tolerated because editors commonly add it to user-authored JSON.
@@ -59,16 +59,16 @@ const REPO_CONFIG_KEYS = new Set([
   'review_drafts',
 ]);
 
-/** Parse .github/pavo.json, rejecting anything that is not a JSON object. */
+/** Parse .github/k8owl.json, rejecting anything that is not a JSON object. */
 export function parseRepoConfig(raw: string): RepoConfig {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (cause) {
-    throw new Error('.github/pavo.json is not valid JSON', { cause });
+    throw new Error('.github/k8owl.json is not valid JSON', { cause });
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('.github/pavo.json must be a JSON object');
+    throw new Error('.github/k8owl.json must be a JSON object');
   }
   return parsed as RepoConfig;
 }
@@ -88,14 +88,14 @@ export function parseList(value: unknown): string[] {
     .filter(Boolean);
 }
 
-export function resolveConfig(inputs: ConfigInputs, repoConfig: RepoConfig | null): PavoConfig {
+export function resolveConfig(inputs: ConfigInputs, repoConfig: RepoConfig | null): K8owlConfig {
   const repo = repoConfig ?? {};
   // A typo'd key silently reviewing with defaults is worse than a red run —
   // same policy as unknown instruction names.
   for (const key of Object.keys(repo)) {
     if (!REPO_CONFIG_KEYS.has(key)) {
       throw new Error(
-        `Unknown key in .github/pavo.json: ${key} (instructions|ignore|language|approve|min_severity|model|review_drafts)`,
+        `Unknown key in .github/k8owl.json: ${key} (instructions|ignore|language|approve|min_severity|model|review_drafts)`,
       );
     }
   }
@@ -109,7 +109,7 @@ export function resolveConfig(inputs: ConfigInputs, repoConfig: RepoConfig | nul
     throw new Error(`Invalid min_severity: ${minSeverity} (suggestion|warning|critical)`);
   }
 
-  const config: PavoConfig = {
+  const config: K8owlConfig = {
     instructions:
       typeof repo.instructions === 'string' && repo.instructions.trim()
         ? repo.instructions
@@ -127,7 +127,7 @@ export function resolveConfig(inputs: ConfigInputs, repoConfig: RepoConfig | nul
   };
 
   // The model name ends up inside claude_args; keep it a plain token so a
-  // malicious .github/pavo.json cannot smuggle extra CLI flags in.
+  // malicious .github/k8owl.json cannot smuggle extra CLI flags in.
   if (!/^[a-zA-Z0-9._-]+$/.test(config.model)) {
     throw new Error(`Invalid model: ${config.model}`);
   }
@@ -142,7 +142,7 @@ const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
  * are skipped because PR templates keep their (often Japanese) guidance there
  * even when the author writes in English.
  */
-export function resolveLanguage(setting: PavoConfig['language'], title: string, body: string): Language {
+export function resolveLanguage(setting: K8owlConfig['language'], title: string, body: string): Language {
   if (setting !== 'auto') return setting;
   const visible = `${title}\n${body.replace(/<!--[\s\S]*?-->/g, '')}`;
   return JAPANESE.test(visible) ? 'ja' : 'en';

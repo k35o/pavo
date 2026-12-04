@@ -4,16 +4,16 @@
 // All trigger logic lives here (not in workflow conditions) so it can be
 // unit-tested against fixture payloads.
 //
-// Repo-side configuration (.github/pavo.json / pavo.md) is read from the
+// Repo-side configuration (.github/k8owl.json / k8owl.md) is read from the
 // DEFAULT branch, not the PR head: a PR must not be able to weaken the rules
 // it is reviewed under. Learnings are the exception — post-reply.ts writes
-// them to the pavo/learnings branch (default branches typically reject direct
+// them to the k8owl/learnings branch (default branches typically reject direct
 // commits), so they are read from there with a default-branch fallback.
 //
 // Required env: GITHUB_EVENT_NAME, GITHUB_EVENT_PATH, GITHUB_REPOSITORY,
 //   APP_SLUG, OUT_DIR
 // Inputs via env: SKIP_LABEL, INSTRUCTIONS, EXTRA_PROMPT, MODEL, LANGUAGE,
-//   APPROVE, MIN_SEVERITY, IGNORE_PATHS, ALLOW_BOTS, REVIEW_DRAFTS, PAVO_DISABLED
+//   APPROVE, MIN_SEVERITY, IGNORE_PATHS, ALLOW_BOTS, REVIEW_DRAFTS, K8OWL_DISABLED
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,8 +34,8 @@ import { requireEnv } from './lib/env.ts';
 import type { ReviewConfig } from './lib/types.ts';
 
 const TRUSTED_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
-const COMMAND_PATTERN = /^\/pavo(?:\s+review)?\s*$/;
-const DEEP_LABEL = 'pavo:deep';
+const COMMAND_PATTERN = /^\/k8owl(?:\s+review)?\s*$/;
+const DEEP_LABEL = 'k8owl:deep';
 const PR_BODY_LIMIT = 16000;
 const CONVENTIONS_LIMIT = 8000;
 const CONVENTION_FILES = ['CLAUDE.md', 'AGENTS.md', '.github/CLAUDE.md'];
@@ -96,11 +96,11 @@ export function decide(event: GateEvent, options: GateOptions, deps: GateDeps): 
   const { name, payload } = event;
   const { botName, repository, skipLabel, reviewDrafts, allowBots, disabled } = options;
 
-  if (disabled) return skip('kill switch (PAVO_DISABLED)');
+  if (disabled) return skip('kill switch (K8OWL_DISABLED)');
 
   const sender = payload.sender ?? {};
   if (sender.type === 'Bot') {
-    if (sameLogin(sender.login, botName)) return skip('event triggered by Pavo itself');
+    if (sameLogin(sender.login, botName)) return skip('event triggered by k8owl itself');
     if (!allowBots.includes(normalizeLogin(sender.login ?? ''))) {
       return skip(`sender is a bot not in allow_bots (${sender.login})`);
     }
@@ -136,14 +136,14 @@ export function decide(event: GateEvent, options: GateOptions, deps: GateDeps): 
     if (payload.action !== 'created') return skip(`unsupported action: ${payload.action}`);
     const comment = payload.comment ?? {};
     if (!COMMAND_PATTERN.test((comment.body ?? '').trim())) {
-      return skip('not a /pavo command');
+      return skip('not a /k8owl command');
     }
-    if (!payload.issue?.pull_request) return skip('/pavo on a plain issue');
+    if (!payload.issue?.pull_request) return skip('/k8owl on a plain issue');
     if (!TRUSTED_ASSOCIATIONS.has(comment.author_association)) {
       return skip(`author_association not trusted (${comment.author_association})`);
     }
     const pr = deps.fetchPullRequest(payload.issue.number);
-    if (!pr) return skip('failed to fetch the PR for /pavo');
+    if (!pr) return skip('failed to fetch the PR for /k8owl');
     if (isCrossRepo(pr, repository)) return skip('cross-repository PR (secrets unavailable)');
     // An explicit command is a stronger signal than the standing skip label
     // or draft state, so it overrides both.
@@ -169,7 +169,7 @@ export function decide(event: GateEvent, options: GateOptions, deps: GateDeps): 
 }
 
 /**
- * Pick the model: the pavo:deep label forces a deep review regardless of
+ * Pick the model: the k8owl:deep label forces a deep review regardless of
  * the configured default.
  */
 export function resolveModel(configuredModel: string, labels: string[]): string {
@@ -194,7 +194,7 @@ function fetchRepoFile(repository: string, filePath: string, ref?: string): stri
 }
 
 function fetchRepoConfig(repository: string): RepoConfig | null {
-  const raw = fetchRepoFile(repository, '.github/pavo.json');
+  const raw = fetchRepoFile(repository, '.github/k8owl.json');
   return raw === null ? null : parseRepoConfig(raw);
 }
 
@@ -231,10 +231,10 @@ function main(): void {
     {
       botName,
       repository,
-      skipLabel: process.env.SKIP_LABEL || 'pavo:skip',
+      skipLabel: process.env.SKIP_LABEL || 'k8owl:skip',
       reviewDrafts: config.reviewDrafts,
       allowBots: parseList(process.env.ALLOW_BOTS).map(normalizeLogin).filter(Boolean),
-      disabled: (process.env.PAVO_DISABLED || '').toLowerCase() === 'true',
+      disabled: (process.env.K8OWL_DISABLED || '').toLowerCase() === 'true',
     },
     {
       fetchPullRequest: (number) =>
@@ -243,7 +243,7 @@ function main(): void {
   );
 
   if (decision.mode === 'skip') {
-    notice(`Pavo skipped: ${decision.reason}`);
+    notice(`k8owl skipped: ${decision.reason}`);
     setOutputs({ mode: 'skip', reason: decision.reason });
     return;
   }
@@ -258,12 +258,12 @@ function main(): void {
   const outDir = requireEnv('OUT_DIR');
   fs.mkdirSync(outDir, { recursive: true });
   const sideFiles: Record<string, string> = {};
-  // Learnings live on the pavo/learnings branch (post-reply.ts writes there
+  // Learnings live on the k8owl/learnings branch (post-reply.ts writes there
   // because default branches are typically PR-only), with a default-branch
   // fallback for repos that maintain the file by hand.
   for (const [key, filePath, ref] of [
-    ['repo_context_file', '.github/pavo.md', undefined],
-    ['learnings_file', '.github/pavo-learnings.md', 'pavo/learnings'],
+    ['repo_context_file', '.github/k8owl.md', undefined],
+    ['learnings_file', '.github/k8owl-learnings.md', 'k8owl/learnings'],
   ] as const) {
     const content =
       fetchRepoFile(repository, filePath, ref) ??
@@ -278,7 +278,7 @@ function main(): void {
   }
 
   // Project conventions also come from the DEFAULT branch, for the same
-  // reason as pavo.json: a PR must not rewrite the conventions it is
+  // reason as k8owl.json: a PR must not rewrite the conventions it is
   // reviewed under. The PR-head copy still shows up as a reviewable diff.
   sideFiles.conventions_file = '';
   for (const candidate of CONVENTION_FILES) {
