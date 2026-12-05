@@ -8,6 +8,9 @@ interface Messages {
   heldBySize: (lines: number, limit: number, label: string) => string;
   heldByUnread: string;
   unreadHeading: (count: number) => string;
+  unreadNotOpened: string;
+  unreadPartly: (seen: number, total: number) => string;
+  unreadNoLog: string;
   resolutionAccepted: (reason: string) => string;
   resolutionReopened: (reason: string) => string;
   reapproved: string;
@@ -36,6 +39,9 @@ export const MESSAGES: Record<Language, Messages> = {
       `分けられない PR は \`${label}\` ラベルを付けて \`/k8owl\` とコメントしてください。`,
     heldByUnread: '読み切れなかったファイルがあります（下の一覧）。',
     unreadHeading: (count) => `### 読み切れなかったファイル (${count})`,
+    unreadNotOpened: 'diff を開いていない',
+    unreadPartly: (seen, total) => `diff を ${total} 行中 ${seen} 行しか読んでいない`,
+    unreadNoLog: '実行ログがなく、diff を読んだか確かめられない',
     resolutionAccepted: (reason) => `確認しました。${reason}`,
     resolutionReopened: (reason) => `まだ解決していないため、未解決に戻しました。${reason}`,
     reapproved:
@@ -68,6 +74,9 @@ export const MESSAGES: Record<Language, Messages> = {
       `If the PR cannot be split, add the \`${label}\` label and comment \`/k8owl\`.`,
     heldByUnread: 'Some files were not read through (listed below).',
     unreadHeading: (count) => `### Files not read through (${count})`,
+    unreadNotOpened: 'Diff not opened.',
+    unreadPartly: (seen, total) => `Read only ${seen} of ${total} diff lines.`,
+    unreadNoLog: 'No execution log to confirm the diff was read.',
     resolutionAccepted: (reason) => `Confirmed. ${reason}`,
     resolutionReopened: (reason) => `Reopened: this is not settled yet. ${reason}`,
     reapproved:
