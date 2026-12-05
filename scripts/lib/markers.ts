@@ -2,7 +2,9 @@ export const FINDING_MARKER_PATTERN = /<!-- k8owl:finding (\{.*?\}) -->/gs;
 
 export const META_MARKER_PATTERN = /<!-- k8owl:meta (\{.*?\}) -->/gs;
 
-export function renderMetaMarker(meta: Record<string, string | number>): string {
+export type MetaValue = string | number | string[];
+
+export function renderMetaMarker(meta: Record<string, MetaValue>): string {
   return `<!-- k8owl:meta ${JSON.stringify(meta)} -->`;
 }
 
