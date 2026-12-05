@@ -270,3 +270,21 @@ test('レビュープロンプト: 判定が必要なスレッドがなければ
   });
   assert.ok(!prompt.includes('すべて判定し、`resolution_checks` に入れる'));
 });
+
+test('会話プロンプト: 修正を確かめたときに加えて、直さない理由が妥当なときも resolve させる', () => {
+  const prompt = buildConversationPrompt({
+    actionPath: ROOT,
+    workspace: null,
+    config: baseConfig(),
+    repo: 'k35o/example',
+    prNumber: '1',
+    prTitle: 'feat: add x',
+    prBody: '',
+    root: { path: 'src/a.ts', line: 3, diff_hunk: '@@ -1,2 +1,3 @@\n+const a = 1;' },
+    thread: [{ user: { login: 'k35o-bot[bot]' }, body: 'null チェックが必要です' }],
+    botName: 'k35o-bot[bot]',
+  } as ConversationPromptParams);
+  assert.ok(prompt.includes('直さない理由がスレッドで示されていて、それが妥当だと判断した'));
+  assert.ok(prompt.includes('「あとで直す」とだけ書かれている'));
+  assert.ok(!prompt.includes('自分が譲歩しただけ'));
+});
