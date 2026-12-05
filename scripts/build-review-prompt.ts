@@ -363,8 +363,6 @@ export function buildReviewPrompt({
       'レビュー結果は GitHub に自分で投稿してはいけません（`gh api` での投稿は許可されていません）。\n' +
       '代わりに、最終出力として次の構造化 JSON を返してください。投稿・整形・APPROVE 判定は k8owl 側が行います。\n\n' +
       '- `summary`: PR 全体のレビューサマリ。構成はプロンプト冒頭の「summary の構成」に従う（1 行目に結論、確認した範囲は `<details>` の中）\n' +
-      '- `verdict`: 全体として問題がなく承認してよいなら `approve`、それ以外は `comment`。' +
-      '🔴 / 🟡 相当の指摘が 1 件でもあるなら必ず `comment`（🔵 だけなら `approve` でよい）\n' +
       '- `comments[]`: 行単位の指摘。各要素:\n' +
       '  - `path` / `line` / `side`: 対象位置。`line` は **diff の hunk に含まれる行のみ**（追加行・文脈行は RIGHT、削除行は LEFT）\n' +
       '  - `start_line` / `start_side`: 複数行にまたがる指摘のときだけ指定（同一 hunk 内で `start_line < line`）\n' +
@@ -373,6 +371,8 @@ export function buildReviewPrompt({
       '  - `body`: 指摘本文。severity 絵文字は **書かない**（k8owl 側で付与する）\n' +
       '  - `suggestion`: 対象行の置換だけで完結する具体的修正がある場合のみ、置換後のコードをそのまま入れる' +
       '（フェンスで囲まない。行範囲は `start_line`〜`line` と一致させる）\n' +
+      '- `unread[]`: diff を最後まで読めなかった変更ファイル。各要素は `path` と `reason`（読めなかった理由）。' +
+      '「レビュー対象外のファイル」は含めない。すべて読んだら空配列（プロンプト冒頭の「読み切れなかったファイルの申告」参照）\n' +
       '- `resolved_comment_ids[]`: 「既存の会話」に列挙した自分の未解決スレッドのうち、現在のコードで解消済みと確認できた `rootId`\n\n' +
       'JSON 以外のテキスト（挨拶・説明）を最終出力に含めないでください。\n',
   );

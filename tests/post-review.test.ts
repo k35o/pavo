@@ -6,20 +6,20 @@ import { parseFindingMarker, stripFindingMarkers } from '../scripts/lib/markers.
 import { parsePatchLines } from '../scripts/lib/patch.ts';
 import {
   buildReviewBody,
-  countOpenBlockingThreads,
-  decideEvent,
+  countBlockingFindings,
   filterResolvableRootIds,
+  filterUnread,
   isNoopSuggestion,
   partitionComments,
   renderCommentBody,
   sanitizeSuggestion,
 } from '../scripts/post-review.ts';
-import type { K8owlConfig, ReviewFinding, ThreadSummary } from '../scripts/lib/types.ts';
+import { REFUTED_REASON } from '../scripts/lib/verify.ts';
+import type { K8owlConfig, ReviewFinding } from '../scripts/lib/types.ts';
 
-const CONFIG: Pick<K8owlConfig, 'ignore' | 'minSeverity' | 'approve'> = {
+const CONFIG: Pick<K8owlConfig, 'ignore' | 'minSeverity'> = {
   ignore: ['*.lock'],
   minSeverity: 'suggestion',
-  approve: true,
 };
 
 const PATCH = ['@@ -1,2 +1,3 @@', ' const a = 1;', '+const b = 2;', ' export {};'].join('\n');
@@ -104,70 +104,98 @@ test('patch のないファイルへのアンカーは検証不能として inli
   assert.equal(inline.length, 1);
 });
 
-test('decideEvent: 🔴/🟡 があると approve でも COMMENT、approve=false なら常に COMMENT', () => {
-  const suggestion = comment({ severity: 'suggestion' });
-  assert.equal(decideEvent('approve', [suggestion], [], CONFIG, false), 'APPROVE');
-  assert.equal(decideEvent('approve', [comment()], [], CONFIG, false), 'COMMENT');
+test('countBlockingFindings: inline と本文に回した 🔴/🟡 を数え、🔵 は数えない', () => {
   assert.equal(
-    decideEvent('approve', [], [{ comment: comment({ severity: 'critical' }) }], CONFIG, false),
-    'COMMENT',
+    countBlockingFindings(
+      [comment({ severity: 'critical' }), comment({ severity: 'suggestion' })],
+      [
+        { comment: comment({ severity: 'warning' }), reason: 'line not in diff hunks' },
+        { comment: comment({ severity: 'warning' }), reason: 'below min_severity' },
+        { comment: comment({ severity: 'suggestion' }), reason: 'file not in diff' },
+      ],
+    ),
+    3,
   );
-  assert.equal(decideEvent('comment', [], [], CONFIG, false), 'COMMENT');
-  assert.equal(decideEvent('approve', [], [], { ...CONFIG, approve: false }, false), 'COMMENT');
 });
 
-const thread = (overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({
-  rootId: 1,
-  path: 'src/a.ts',
-  line: 2,
-  isResolved: false,
-  isOutdated: false,
-  byK8owl: true,
-  severity: 'warning',
-  repliesTruncated: false,
-  comments: [],
-  ...overrides,
+test('countBlockingFindings: 検証セッションに反証された 🔴/🟡 は数えない', () => {
+  assert.equal(
+    countBlockingFindings([], [{ comment: comment({ severity: 'critical' }), reason: REFUTED_REASON }]),
+    0,
+  );
 });
 
-test('countOpenBlockingThreads: 未解決の自分の 🔴/🟡 スレッドを数える', () => {
-  const threads = [
-    thread({ rootId: 1, severity: 'critical' }),
-    thread({ rootId: 2, severity: 'warning' }),
-    thread({ rootId: 3, severity: 'suggestion' }),
-    thread({ rootId: 4, isResolved: true }),
-    thread({ rootId: 5, byK8owl: false }),
-    thread({ rootId: 6, severity: null }),
-  ];
-  assert.equal(countOpenBlockingThreads(threads, []), 2);
+test('filterUnread: diff にないパス・ignore に一致するパス・重複・壊れた要素を落とす', () => {
+  const unread = filterUnread(
+    [
+      { path: 'src/a.ts', reason: ' 出力が途中で切れた ' },
+      { path: 'src/a.ts', reason: '重複' },
+      { path: 'src/elsewhere.ts', reason: 'diff にない' },
+      { path: 'pnpm.lock', reason: 'lockfile' },
+      { reason: 'path がない' },
+      null,
+      { path: 'src/nopatch.bin' },
+    ],
+    new Set(['src/a.ts', 'src/nopatch.bin', 'pnpm.lock']),
+    ['*.lock'],
+  );
+  assert.deepEqual(unread, [
+    { path: 'src/a.ts', reason: '出力が途中で切れた' },
+    { path: 'src/nopatch.bin', reason: '' },
+  ]);
 });
 
-test('countOpenBlockingThreads: この実行で resolve するスレッドは数えない', () => {
-  const threads = [thread({ rootId: 1 }), thread({ rootId: 2 })];
-  assert.equal(countOpenBlockingThreads(threads, [2]), 1);
-  assert.equal(countOpenBlockingThreads(threads, [1, 2]), 0);
+test('filterUnread: 配列でなければ空', () => {
+  assert.deepEqual(filterUnread(undefined, new Set(['src/a.ts']), []), []);
 });
 
-test('buildReviewBody: 未解決スレッドで承認を見送ったときは、その理由を本文に書く', () => {
+test('buildReviewBody: 承認を見送った理由のうち、スレッド・行数・読み残しを本文に書く', () => {
   const body = buildReviewBody({
     summary: '問題は見つかりませんでした。',
     inline: [],
     demoted: [],
-    heldByThreads: 2,
+    holds: [
+      { kind: 'findings', count: 1 },
+      { kind: 'threads', count: 2 },
+      { kind: 'size', lines: 1200 },
+      { kind: 'unread', count: 1 },
+    ],
+    unread: [{ path: 'src/a.ts', reason: '出力が途中で切れた' }],
     language: 'ja',
     meta: {},
   });
-  assert.ok(body.includes('🔴 / 🟡 のスレッドが 2 件未解決のため、承認していません。'));
-  assert.ok(
-    !buildReviewBody({ summary: '問題なし', inline: [], demoted: [], language: 'ja', meta: {} }).includes('承認していません'),
-  );
+  assert.ok(body.includes('> 承認していない理由:'));
+  assert.ok(body.includes('> - 前回までのレビューで指摘した 🔴 / 🟡 のスレッドが 2 件未解決です。'));
+  assert.ok(body.includes('> - 変更が 1200 行あり、上限の 800 行を超えています'));
+  assert.ok(body.includes('`k8owl:large` ラベル'));
+  assert.ok(body.includes('> - 読み切れなかったファイルがあります（下の一覧）。'));
+  assert.ok(body.includes('### 読み切れなかったファイル (1)\n\n- `src/a.ts` — 出力が途中で切れた'));
+  assert.ok(!body.includes('🔴 / 🟡 が 1 件'));
 });
 
-test('decideEvent: 自分が作成した PR は APPROVE できないので COMMENT', () => {
-  assert.equal(decideEvent('approve', [], [], CONFIG, true), 'COMMENT');
-  assert.equal(
-    decideEvent('approve', [comment({ severity: 'suggestion' })], [], CONFIG, true),
-    'COMMENT',
-  );
+test('buildReviewBody: 🔴/🟡 の指摘だけが理由なら、理由の欄を出さない', () => {
+  const body = buildReviewBody({
+    summary: '直してからマージしてください。',
+    inline: [comment()],
+    demoted: [],
+    holds: [{ kind: 'findings', count: 1 }],
+    language: 'ja',
+    meta: {},
+  });
+  assert.ok(!body.includes('承認していない理由'));
+});
+
+test('buildReviewBody: 承認の判断に関わらなくても、読み切れなかったファイルは一覧にする', () => {
+  const body = buildReviewBody({
+    summary: '問題は見つかりませんでした。',
+    inline: [],
+    demoted: [],
+    unread: [{ path: 'src/a.ts', reason: '' }],
+    language: 'ja',
+    meta: {},
+  });
+  assert.ok(!body.includes('承認していない理由'));
+  assert.ok(body.includes('### 読み切れなかったファイル (1)\n\n- `src/a.ts`\n'));
 });
 
 test('sanitizeSuggestion: LEFT は落とし、誤ラップのフェンスは剥がす', () => {
@@ -323,9 +351,17 @@ test('buildReviewBody: en では定型文も英語で書く', () => {
     inline: [],
     demoted: [{ comment: comment({ severity: 'suggestion', body: 'Could share a helper' }), reason: 'below min_severity' }],
     reductions: ['left out the existing conversation'],
+    holds: [
+      { kind: 'threads', count: 1 },
+      { kind: 'size', lines: 900 },
+      { kind: 'unread', count: 1 },
+    ],
+    unread: [{ path: 'src/a.ts', reason: 'output was cut off' }],
     language: 'en',
     meta: {},
   });
+  assert.ok(body.includes('> Not approving because:'));
+  assert.ok(body.includes('### Files not read through (1)'));
   assert.ok(body.includes('<summary>Other notes (1)</summary>'));
   assert.ok(body.includes('ℹ️ This PR is large, so the review was given less context: left out the existing conversation'));
   assert.ok(!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(body));

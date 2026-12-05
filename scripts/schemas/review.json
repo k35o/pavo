@@ -1,15 +1,11 @@
 {
   "type": "object",
-  "required": ["summary", "verdict", "comments"],
+  "required": ["summary", "comments", "unread"],
   "additionalProperties": false,
   "properties": {
     "summary": {
       "type": "string",
       "description": "PR 全体のレビューサマリ（Markdown）"
-    },
-    "verdict": {
-      "type": "string",
-      "enum": ["approve", "comment"]
     },
     "comments": {
       "type": "array",
@@ -30,6 +26,19 @@
           "confidence": { "type": "integer", "minimum": 0, "maximum": 100 },
           "body": { "type": "string" },
           "suggestion": { "type": "string" }
+        }
+      }
+    },
+    "unread": {
+      "type": "array",
+      "description": "変更ファイルのうち、diff を最後まで読めなかったもの",
+      "items": {
+        "type": "object",
+        "required": ["path", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "path": { "type": "string" },
+          "reason": { "type": "string" }
         }
       }
     },

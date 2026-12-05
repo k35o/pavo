@@ -15,6 +15,8 @@ export interface VerifyVerdict {
   note?: string;
 }
 
+export const REFUTED_REASON = 'refuted by verifier';
+
 /** The findings worth a verification pass: the ones that block APPROVE. */
 export function selectBlocking(rawComments: Record<string, any>[] | null | undefined): Record<string, any>[] {
   return (rawComments ?? []).filter(
@@ -84,7 +86,7 @@ export function applyVerifyVerdicts(
           ...comment!,
           body: `${comment!.body}${note ? MESSAGES[language].refutedNote(note) : ''}`,
         },
-        reason: 'refuted by verifier',
+        reason: REFUTED_REASON,
       });
     } else {
       counts.uncertain += 1;

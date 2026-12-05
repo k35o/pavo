@@ -37,6 +37,11 @@ export interface ReviewFinding {
   suggestion?: string;
 }
 
+export interface UnreadEntry {
+  path: string;
+  reason: string;
+}
+
 export interface ThreadComment {
   author: string;
   isBot: boolean;

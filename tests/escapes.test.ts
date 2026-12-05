@@ -6,13 +6,13 @@ import { repairLiteralEscapes } from '../scripts/lib/escapes.ts';
 test('本物の改行が1つも無い文字列は、literal \\n / \\t を本物の文字に戻す', () => {
   const output = repairLiteralEscapes({
     summary: '## TL;DR\\n指摘なし\\n\\n- 観点A\\n- 観点B',
-    verdict: 'approve',
+    unread: [{ path: 'src/b.ts', reason: '出力が途中で切れた' }],
     comments: [
       { path: 'src/a.ts', line: 2, body: '前段\\n後段', suggestion: 'if (a) {\\n\\treturn b;\\n}' },
     ],
   });
   assert.equal(output.summary, '## TL;DR\n指摘なし\n\n- 観点A\n- 観点B');
-  assert.equal(output.verdict, 'approve');
+  assert.deepEqual(output.unread, [{ path: 'src/b.ts', reason: '出力が途中で切れた' }]);
   assert.equal(output.comments[0]!.body, '前段\n後段');
   assert.equal(output.comments[0]!.suggestion, 'if (a) {\n\treturn b;\n}');
 });

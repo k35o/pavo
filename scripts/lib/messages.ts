@@ -3,7 +3,11 @@ import type { Language } from './types.ts';
 interface Messages {
   unanchoredHeading: (count: number) => string;
   otherNotes: (count: number) => string;
+  heldHeading: string;
   heldByThreads: (count: number) => string;
+  heldBySize: (lines: number, limit: number, label: string) => string;
+  heldByUnread: string;
+  unreadHeading: (count: number) => string;
   reducedNotice: (reductions: string[]) => string;
   refutedNote: (note: string) => string;
   oversizeNotice: (shortSha: string) => string;
@@ -19,9 +23,15 @@ export const MESSAGES: Record<Language, Messages> = {
   ja: {
     unanchoredHeading: (count) => `### 行に付けられなかった指摘 (${count})`,
     otherNotes: (count) => `その他の観察 (${count})`,
+    heldHeading: '承認していない理由:',
     heldByThreads: (count) =>
-      `> 前回までのレビューで指摘した 🔴 / 🟡 のスレッドが ${count} 件未解決のため、承認していません。` +
+      `前回までのレビューで指摘した 🔴 / 🟡 のスレッドが ${count} 件未解決です。` +
       '対応してスレッドを resolve したら、`/k8owl` とコメントすると再レビューします。',
+    heldBySize: (lines, limit, label) =>
+      `変更が ${lines} 行あり、上限の ${limit} 行を超えています（lockfile と生成物は数えません）。` +
+      `分けられない PR は \`${label}\` ラベルを付けて \`/k8owl\` とコメントしてください。`,
+    heldByUnread: '読み切れなかったファイルがあります（下の一覧）。',
+    unreadHeading: (count) => `### 読み切れなかったファイル (${count})`,
     reducedNotice: (reductions) =>
       `> ℹ️ この PR は大きいため、レビューに渡す情報を縮めました: ${reductions.join('、')}`,
     refutedNote: (note) => ` — 検証セッションの反証: ${note}`,
@@ -40,9 +50,15 @@ export const MESSAGES: Record<Language, Messages> = {
   en: {
     unanchoredHeading: (count) => `### Findings not attached to a line (${count})`,
     otherNotes: (count) => `Other notes (${count})`,
+    heldHeading: 'Not approving because:',
     heldByThreads: (count) =>
-      `> Not approving: ${count} 🔴 / 🟡 thread(s) from earlier reviews are still unresolved. ` +
+      `${count} 🔴 / 🟡 thread(s) from earlier reviews are still unresolved. ` +
       'Once they are addressed and resolved, comment `/k8owl` for a fresh review.',
+    heldBySize: (lines, limit, label) =>
+      `${lines} lines changed, over the limit of ${limit} (lockfiles and generated files are not counted). ` +
+      `If the PR cannot be split, add the \`${label}\` label and comment \`/k8owl\`.`,
+    heldByUnread: 'Some files were not read through (listed below).',
+    unreadHeading: (count) => `### Files not read through (${count})`,
     reducedNotice: (reductions) =>
       `> ℹ️ This PR is large, so the review was given less context: ${reductions.join('; ')}`,
     refutedNote: (note) => ` — refuted on re-check: ${note}`,

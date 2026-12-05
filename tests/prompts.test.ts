@@ -121,6 +121,12 @@ test('レビュープロンプト: インクリメンタル範囲と既存会話
   assert.ok(prompt.includes('resolved_comment_ids'));
 });
 
+test('レビュープロンプト: 承認の判断は求めず、読み切れなかったファイルを unread で返させる', () => {
+  const prompt = buildReview();
+  assert.ok(prompt.includes('`unread[]`'));
+  assert.ok(!prompt.includes('`verdict`'));
+});
+
 test('レビュープロンプト: リンクされた issue とコミットメッセージが intent セクションに入る', () => {
   const context = {
     botName: 'k35o-bot[bot]',
