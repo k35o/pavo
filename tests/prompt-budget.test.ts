@@ -243,3 +243,49 @@ test('全件が削除と内容の変わらない rename の PR でも、件数�
   assert.ok(prompt.includes('全 1800 件。大きいため削除 900 件・内容の変わらない rename 900 件を省略'));
   assert.ok(prompt.includes('changed-files.txt'));
 });
+
+// k35o/html-nest の PR 89 のような、k35o/k8owl の digest 更新だけの Renovate の PR
+const renovateDigest = (messages: string[]): BuildReviewPromptParams =>
+  params({
+    prAuthor: 'renovate[bot]',
+    prTitle: 'chore(deps): update k35o/k8owl digest to c00c40f',
+    prBody: 'This PR contains the following updates:\n\n'.padEnd(1500, '-'),
+    context: context({
+      changedFiles: [file('.github/workflows/k8owl.yml', 'modified', 1, 1)],
+      digestUpdates: [
+        {
+          repo: 'k35o/k8owl',
+          from: '1ccd45e77abc80ae230ebcff2c38306e53725b3a',
+          to: 'c00c40f6a263b3d8c70b4527293d07cf1c07dd76',
+          compare: {
+            status: 'ahead',
+            totalCommits: messages.length,
+            commits: messages.map((message, i) => ({ sha: String(i).padStart(40, '0'), message })),
+          },
+        },
+      ],
+    }),
+  });
+
+test('digest 更新のコミットを本文まで載せると予算を超える Renovate の PR は、件名だけにする', () => {
+  const input = renovateDigest(range(30, (i) => `feat: 変更 ${i}\n\n${'あ'.repeat(990)}`));
+
+  const { prompt, reductions } = buildPromptWithinBudget(input);
+
+  assert.ok(prompt !== null);
+  assert.ok(envEntryBytes('ALL_INPUTS', allInputs(prompt)) <= MAX_ARG_STRLEN);
+  assert.ok(prompt.includes('- `0000000` feat: 変更 0\n- `0000000` feat: 変更 1\n'));
+  assert.ok(!prompt.includes('あ'.repeat(990)));
+  assert.deepEqual(reductions, ['digest 更新のコミットを件名だけにした']);
+});
+
+test('件名だけでも予算を超えるときは、digest 更新のコミット一覧を省いて件数を残す', () => {
+  const input = renovateDigest(range(30, () => 'あ'.repeat(1000)));
+
+  const { prompt, reductions } = buildPromptWithinBudget(input);
+
+  assert.ok(prompt !== null);
+  assert.ok(prompt.includes('コミット 30 件の一覧は、プロンプトの大きさの都合で省きました。'));
+  assert.ok(!prompt.includes('あ'.repeat(1000)));
+  assert.deepEqual(reductions, ['digest 更新のコミットを件名だけにした', 'digest 更新のコミット一覧を省いた']);
+});
