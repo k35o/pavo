@@ -51,7 +51,7 @@ on:
         default: ''
       allow_bots:
         type: string
-        default: ''
+        default: 'renovate'
       review_drafts:
         type: boolean
         default: false
@@ -276,6 +276,7 @@ jobs:
           PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
           PR_TITLE: ${{ steps.gate.outputs.pr_title }}
           PR_BODY: ${{ steps.gate.outputs.pr_body }}
+          PR_AUTHOR: ${{ steps.gate.outputs.pr_author }}
           HEAD_SHA: ${{ steps.gate.outputs.head_sha }}
           CONTEXT_FILE: ${{ steps.context.outputs.context_file }}
           ON_DEMAND: ${{ steps.gate.outputs.on_demand }}

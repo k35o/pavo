@@ -77,7 +77,8 @@ Client ID / Private key は `actions/create-github-app-token` にだけ渡り、
 | k8owl のインラインコメントへの返信 | スレッドで会話応答。修正を確認できたとき、または直さない理由が妥当なときはスレッドを resolve |
 
 - `/k8owl` とスレッド返信は `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のユーザーのみ受け付ける（public repo で第三者が bot を起動できないようにするため)
-- Bot が sender のイベント（Renovate 等）はデフォルトでスキップ。`allow_bots: renovate` のように許可リストで opt-in できる（自 bot は常に除外)
+- Bot が sender のイベントは `allow_bots` に載った bot だけを通す。既定は `renovate` で、Renovate の PR はコメントだけのレビューを受ける（承認は持ち主が出す）。止めたいリポジトリは `allow_bots: ''` を書く（自 bot は常に除外)
+- Renovate の PR では、description のリリースノートから破壊的な変更と、更新した GitHub Actions 自体の変化（権限・ランタイム・入出力・既定の挙動）を summary にまとめる（[`renovate.md`](instructions/renovate.md)。PR の作成者が `renovate` のときだけ読み込む）
 - fork からの PR はスキップ（secrets が渡らないため)
 
 ## 観点
@@ -171,7 +172,7 @@ caller workflow を触らずにリポジトリ側で調整したい場合、以�
 | `approve` | `true` | `false` で常に COMMENT（APPROVE を出さない） |
 | `min_severity` | `suggestion` | inline 投稿する最低 severity。未満は本文に折りたたみ |
 | `ignore_paths` | (なし) | レビュー対象外 glob の追加（lockfile 等の既定除外に加算） |
-| `allow_bots` | (なし) | PR をレビューする bot login の許可リスト（カンマ区切り） |
+| `allow_bots` | `renovate` | PR をレビューする bot login の許可リスト（カンマ区切り）。空にすると bot の PR をすべてスキップ |
 | `review_drafts` | `false` | draft PR もレビューする |
 
 ## レビューを止める

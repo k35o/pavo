@@ -119,14 +119,14 @@ test('workspace 外を指す symlink の ./ エントリは拒否する', () => 
   );
 });
 
-test('instructions/*.md は常時ロード分を除きすべて index.json に載っている', () => {
+test('instructions/*.md は k8owl が自分で読み込むものを除きすべて index.json に載っている', () => {
   const manifest = readManifest();
-  const alwaysLoaded = new Set(['system', 'formatting', 'conversation']);
+  const loadedByK8owl = new Set(['system', 'formatting', 'conversation', 'renovate']);
   const names = fs
     .readdirSync(path.join(ROOT, 'instructions'))
     .filter((file) => file.endsWith('.md'))
     .map((file) => file.replace(/\.md$/, ''))
-    .filter((name) => !alwaysLoaded.has(name));
+    .filter((name) => !loadedByK8owl.has(name));
   for (const name of names) {
     assert.ok(Object.hasOwn(manifest, name), `instructions/${name}.md が index.json にない`);
   }
