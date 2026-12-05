@@ -315,6 +315,17 @@ jobs:
           prompt: ${{ steps.review-prompt.outputs.prompt }}
           claude_args: ${{ steps.claude-args.outputs.claude_args }}
 
+      # claude-verify writes its log to the same path, so the review session's
+      # log is copied aside for post-review.ts to see which diffs it read.
+      - id: review-log
+        if: steps.claude-review.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          cp "${EXECUTION_FILE}" "${RUNNER_TEMP}/k8owl-review-log.json"
+          echo "file=${RUNNER_TEMP}/k8owl-review-log.json" >> "${GITHUB_OUTPUT}"
+
       # Under the k8owl:deep label, a fresh session sees only the 🔴/🟡 findings
       # (not the reviewing session's reasoning) and tries to refute each one;
       # post-review.ts demotes the refuted findings. Clean reviews skip this.
@@ -356,6 +367,7 @@ jobs:
           STRUCTURED_OUTPUT: ${{ steps.claude-review.outputs.structured_output }}
           CONTEXT_FILE: ${{ steps.context.outputs.context_file }}
           VERIFY_OUTPUT: ${{ steps.claude-verify.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.review-log.outputs.file }}
           PROMPT_REDUCTIONS: ${{ steps.review-prompt.outputs.reductions }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           K8OWL_REF: ${{ job.workflow_sha }}

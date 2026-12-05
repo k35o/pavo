@@ -33,6 +33,7 @@ import { matchesAnyGlob } from './lib/glob.ts';
 import { type MetaValue, renderFindingMarker, renderMetaMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
 import { MESSAGES } from './lib/messages.ts';
 import { isValidAnchor, parsePatchLines, type PatchLines } from './lib/patch.ts';
+import { mergeUnread, readCoverage, requiredReads, unreadFromLog } from './lib/read-log.ts';
 import { replyToThread, resolveThreadsByRootIds, unresolveThread } from './lib/threads.ts';
 import { applyVerifyVerdicts, REFUTED_REASON, type VerifyVerdict } from './lib/verify.ts';
 import { requireEnv } from './lib/env.ts';
@@ -441,6 +442,28 @@ function dismissStaleApprovals(
   }
 }
 
+function loadExecutionLog(file: string | undefined): unknown[] | null {
+  if (!file || !fs.existsSync(file)) {
+    warning('No execution log of the review session; every diff it had to read counts as unread.');
+    return null;
+  }
+  try {
+    const messages: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Array.isArray(messages)) return messages;
+  } catch (error) {
+    warning(`Could not parse the execution log: ${(error as Error).message}`);
+    return null;
+  }
+  warning('The execution log is not a message array; every diff it had to read counts as unread.');
+  return null;
+}
+
+function countLines(file: string): number {
+  if (!fs.existsSync(file)) return 0;
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  return lines.at(-1) === '' ? lines.length - 1 : lines.length;
+}
+
 function main(): void {
   const repo = requireEnv('REPO');
   const prNumber = requireEnv('PR_NUMBER');
@@ -488,7 +511,20 @@ function main(): void {
     context,
   );
   const resolutionChecks = filterResolutionChecks(output.resolution_checks, context?.threads ?? []);
-  const unread = filterUnread(output.unread, new Set(fileLines.keys()), config.ignore);
+  const messages = context ? loadExecutionLog(process.env.EXECUTION_FILE) : null;
+  const unread = mergeUnread(
+    filterUnread(output.unread, new Set(fileLines.keys()), config.ignore),
+    unreadFromLog({
+      required: context
+        ? requiredReads(context, config.ignore)
+        : files
+            .filter((file) => file.patch && !matchesAnyGlob(file.filename, config.ignore))
+            .map((file) => ({ path: file.filename, diffFile: '' })),
+      coverage: messages ? readCoverage(messages) : null,
+      countLines,
+      language: config.language,
+    }),
+  );
   const changedLines = countChangedLines(files, config.ignore);
   const { event, holds } = decideApproval({
     approve: config.approve,
