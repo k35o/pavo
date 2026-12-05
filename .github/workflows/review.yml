@@ -51,7 +51,7 @@ on:
         default: ''
       allow_bots:
         type: string
-        default: ''
+        default: 'renovate'
       review_drafts:
         type: boolean
         default: false
