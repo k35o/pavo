@@ -416,7 +416,14 @@ test('meta マーカーは extractLastReviewMeta で roundtrip する', () => {
     inline: [],
     demoted: [],
     language: 'ja',
-    meta: { sha, diff, instructions: 'default', model: 'sonnet', unthreadedFindings: 0, unread: 2 },
+    meta: {
+      sha,
+      diff,
+      instructions: 'default',
+      model: 'sonnet',
+      unthreadedFindings: 0,
+      unread: ['src/a.ts', 'src/b.ts'],
+    },
   });
   const reviews = [{ author: { login: 'k35o-bot' }, state: 'COMMENTED', body }];
   assert.deepEqual(extractLastReviewMeta(reviews, 'k35o-bot[bot]'), {
@@ -424,7 +431,7 @@ test('meta マーカーは extractLastReviewMeta で roundtrip する', () => {
     diff,
     state: 'COMMENTED',
     unthreadedFindings: 0,
-    unread: 2,
+    unread: ['src/a.ts', 'src/b.ts'],
   });
 });
 

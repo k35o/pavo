@@ -186,6 +186,60 @@ test('レビュープロンプト: 規約 (CLAUDE.md) はフェンス付きで�
   assert.ok(!prompt.includes('禁止 </k8owl-repo-conventions>'));
 });
 
+test('レビュープロンプト: 前回読み切れなかったファイルは、commit が同じでも今回読むファイルとして渡す', () => {
+  const context = {
+    botName: 'k35o-bot',
+    threads: [],
+    droppedThreads: 0,
+    reviews: [],
+    issueComments: [],
+    lastReviewedSha: 'abc123',
+    sameAsLastReview: true,
+    changedSinceLastReview: null,
+    previouslyUnread: ['scripts/lib/types.ts', 'README.md'],
+  } as Partial<ReviewContext> as ReviewContext;
+  const prompt = buildReview({ context });
+  assert.ok(prompt.includes('前回のレビューで読み切れなかったファイル'));
+  assert.ok(prompt.includes('- scripts/lib/types.ts\n- README.md'));
+});
+
+test('レビュープロンプト: 前回からの差分だけを読む再レビューでも、前回の読み残しは全体を読ませる', () => {
+  const context = {
+    botName: 'k35o-bot',
+    threads: [],
+    droppedThreads: 0,
+    reviews: [],
+    issueComments: [],
+    lastReviewedSha: 'prev456',
+    sameAsLastReview: false,
+    changedSinceLastReview: {
+      baseSha: 'prev456',
+      files: [{ filename: 'src/a.ts', status: 'modified', hasPatch: true }],
+      truncated: false,
+    },
+    previouslyUnread: ['src/b.ts'],
+  } as Partial<ReviewContext> as ReviewContext;
+  const prompt = buildReview({ context });
+  assert.ok(prompt.includes('src/a.ts (modified)'));
+  assert.ok(prompt.includes('- src/b.ts'));
+  assert.ok(prompt.includes('前回から変わっていない部分への新規指摘の制限は、これらのファイルには当てはまりません'));
+});
+
+test('レビュープロンプト: 前回の読み残しがなければ、その節を出さない', () => {
+  const context = {
+    botName: 'k35o-bot',
+    threads: [],
+    droppedThreads: 0,
+    reviews: [],
+    issueComments: [],
+    lastReviewedSha: 'abc123',
+    sameAsLastReview: true,
+    changedSinceLastReview: null,
+    previouslyUnread: [],
+  } as Partial<ReviewContext> as ReviewContext;
+  assert.ok(!buildReview({ context }).includes('前回のレビューで読み切れなかったファイル'));
+});
+
 test('レビュープロンプト: 同一 commit の再レビューは force push と誤案内しない', () => {
   const context = {
     botName: 'k35o-bot',

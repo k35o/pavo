@@ -159,6 +159,8 @@ function fetchIssueComments(owner: string, name: string, number: number): any[] 
 export function extractLastReviewMeta(reviews: any[], botName: string): LastReviewMeta | null {
   const count = (value: unknown): number | null =>
     Number.isInteger(value) && (value as number) >= 0 ? (value as number) : null;
+  const paths = (value: unknown): string[] | null =>
+    Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : null;
   for (const review of [...reviews].reverse()) {
     if (!sameLogin(review.author?.login, botName)) continue;
     // buildReviewBody appends the marker last; the body's prefix is
@@ -175,7 +177,7 @@ export function extractLastReviewMeta(reviews: any[], botName: string): LastRevi
           diff: typeof meta.diff === 'string' ? meta.diff : null,
           state: String(review.state ?? ''),
           unthreadedFindings: count(meta.unthreadedFindings),
-          unread: count(meta.unread),
+          unread: paths(meta.unread),
         };
       }
     } catch {
@@ -183,6 +185,24 @@ export function extractLastReviewMeta(reviews: any[], botName: string): LastRevi
     }
   }
   return null;
+}
+
+/**
+ * Where an incremental review starts from. A review that did not record which
+ * files it left unread cannot be the start: the next prompt would present
+ * those files as already reviewed.
+ */
+export function reviewBaseline(
+  lastMeta: LastReviewMeta | null,
+  headSha: string,
+  diffPaths: Set<string>,
+): { lastReviewedSha: string | null; sameAsLastReview: boolean; previouslyUnread: string[] } {
+  if (!lastMeta?.unread) return { lastReviewedSha: null, sameAsLastReview: false, previouslyUnread: [] };
+  return {
+    lastReviewedSha: lastMeta.sha,
+    sameAsLastReview: lastMeta.sha === headSha,
+    previouslyUnread: lastMeta.unread.filter((filePath) => diffPaths.has(filePath)),
+  };
 }
 
 /**
@@ -401,8 +421,11 @@ function main(): void {
     }),
   );
 
-  const lastReviewedSha = lastMeta?.sha ?? null;
-  const sameAsLastReview = lastReviewedSha === headSha;
+  const { lastReviewedSha, sameAsLastReview, previouslyUnread } = reviewBaseline(
+    lastMeta,
+    headSha,
+    new Set(files.map((file) => file.filename)),
+  );
   let changedSinceLastReview: CompareInfo | null = null;
   if (lastReviewedSha && !sameAsLastReview) {
     changedSinceLastReview = fetchChangedSince(repo, lastReviewedSha, headSha, path.join(outDir, 'delta'));
@@ -447,6 +470,7 @@ function main(): void {
     lastReviewedSha,
     sameAsLastReview,
     changedSinceLastReview,
+    previouslyUnread,
     diffDir,
     changedFilesPath,
     changedFiles,

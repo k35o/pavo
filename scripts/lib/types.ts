@@ -125,6 +125,8 @@ export interface ReviewContext {
   lastReviewedSha: string | null;
   sameAsLastReview: boolean;
   changedSinceLastReview: CompareInfo | null;
+  /** Files the last review could not read through that are still in the diff. */
+  previouslyUnread?: string[];
   diffDir: string;
   /** Every changed file, one per line, for when the prompt lists only some. */
   changedFilesPath: string;
@@ -142,5 +144,6 @@ export interface LastReviewMeta {
   state: string;
   /** 🔴/🟡 findings that review posted only in its body, so no thread tracks them. */
   unthreadedFindings: number | null;
-  unread: number | null;
+  /** Files that review could not read through; null when it did not record them. */
+  unread: string[] | null;
 }

@@ -6,6 +6,7 @@ import {
   diffFingerprint,
   extractLastReviewMeta,
   findDigestUpdates,
+  reviewBaseline,
   summarizeCompare,
   summarizeThreads,
 } from '../scripts/collect-context.ts';
@@ -29,7 +30,7 @@ test('extractLastReviewMeta: サフィックスなし login の bot レビュー
     {
       author: { login: 'k35o-bot' },
       state: 'DISMISSED',
-      body: 'new <!-- k8owl:meta {"sha":"bbbbbbb","diff":"f00d","unthreadedFindings":1,"unread":0} -->',
+      body: 'new <!-- k8owl:meta {"sha":"bbbbbbb","diff":"f00d","unthreadedFindings":1,"unread":["src/a.ts"]} -->',
     },
   ];
   assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), {
@@ -37,7 +38,7 @@ test('extractLastReviewMeta: サフィックスなし login の bot レビュー
     diff: 'f00d',
     state: 'DISMISSED',
     unthreadedFindings: 1,
-    unread: 0,
+    unread: ['src/a.ts'],
   });
   assert.equal(extractLastReviewMeta([], BOT_NAME), null);
   assert.equal(
@@ -46,7 +47,7 @@ test('extractLastReviewMeta: サフィックスなし login の bot レビュー
   );
 });
 
-test('extractLastReviewMeta: 記録していない項目や数でない値は null にする', () => {
+test('extractLastReviewMeta: 記録していない項目や形の違う値は null にする', () => {
   const reviews = [
     {
       author: { login: 'k35o-bot' },
@@ -61,6 +62,40 @@ test('extractLastReviewMeta: 記録していない項目や数でない値は nu
     unthreadedFindings: null,
     unread: null,
   });
+});
+
+test('extractLastReviewMeta: 読み残しを件数だけで記録したマーカーは、どのファイルか分からないので null にする', () => {
+  const reviews = [
+    {
+      author: { login: 'k35o-bot' },
+      state: 'COMMENTED',
+      body: '<!-- k8owl:meta {"sha":"aaaaaaa","unthreadedFindings":0,"unread":6} -->',
+    },
+  ];
+  assert.equal(extractLastReviewMeta(reviews, BOT_NAME)?.unread, null);
+});
+
+const lastMeta = {
+  sha: 'aaaaaaa',
+  diff: 'f00d',
+  state: 'COMMENTED',
+  unthreadedFindings: 0,
+  unread: ['src/types.ts', 'src/removed.ts'],
+};
+
+test('reviewBaseline: 前回の読み残しのうち、今の diff にあるファイルだけを引き継ぐ', () => {
+  assert.deepEqual(reviewBaseline(lastMeta, 'aaaaaaa', new Set(['src/types.ts', 'src/a.ts'])), {
+    lastReviewedSha: 'aaaaaaa',
+    sameAsLastReview: true,
+    previouslyUnread: ['src/types.ts'],
+  });
+  assert.equal(reviewBaseline(lastMeta, 'bbbbbbb', new Set()).sameAsLastReview, false);
+});
+
+test('reviewBaseline: 何を読み残したか記録していないレビューは、差分レビューの起点にしない', () => {
+  const full = { lastReviewedSha: null, sameAsLastReview: false, previouslyUnread: [] };
+  assert.deepEqual(reviewBaseline({ ...lastMeta, unread: null }, 'aaaaaaa', new Set(['src/types.ts'])), full);
+  assert.deepEqual(reviewBaseline(null, 'aaaaaaa', new Set(['src/types.ts'])), full);
 });
 
 test('extractLastReviewMeta: commit 形式でない sha のマーカーは無視して古い正当なマーカーに戻る', () => {

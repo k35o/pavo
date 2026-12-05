@@ -30,7 +30,7 @@ import { severityRank } from './lib/config.ts';
 import { repairLiteralEscapes } from './lib/escapes.ts';
 import { failureDetail, gh, ghJson, ghPaginate } from './lib/gh.ts';
 import { matchesAnyGlob } from './lib/glob.ts';
-import { renderFindingMarker, renderMetaMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
+import { type MetaValue, renderFindingMarker, renderMetaMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
 import { MESSAGES } from './lib/messages.ts';
 import { isValidAnchor, parsePatchLines, type PatchLines } from './lib/patch.ts';
 import { replyToThread, resolveThreadsByRootIds, unresolveThread } from './lib/threads.ts';
@@ -267,7 +267,7 @@ export function buildReviewBody({
   holds?: HoldReason[];
   unread?: UnreadEntry[];
   language: Language;
-  meta: Record<string, string | number>;
+  meta: Record<string, MetaValue>;
 }): string {
   const text = MESSAGES[language];
   const item = ({ comment }: { comment: ReviewFinding }): string =>
@@ -503,7 +503,7 @@ function main(): void {
     largeLabel: pr.labels.includes(LARGE_LABEL),
     unread: unread.length,
   });
-  const metaFor = (inlinePosted: boolean): Record<string, string | number> => ({
+  const metaFor = (inlinePosted: boolean): Record<string, MetaValue> => ({
     sha: headSha,
     diff: context?.diffFingerprint ?? '',
     instructions: config.instructions,
@@ -511,7 +511,7 @@ function main(): void {
     ref: process.env.K8OWL_REF ?? '',
     run: process.env.RUN_URL ?? '',
     unthreadedFindings: countUnthreadedFindings(inline, demoted, inlinePosted),
-    unread: unread.length,
+    unread: unread.map((entry) => entry.path),
   });
   const reductions = JSON.parse(process.env.PROMPT_REDUCTIONS || '[]') as string[];
   const body = buildReviewBody({
