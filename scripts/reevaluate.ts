@@ -56,7 +56,7 @@ export function reevaluateApproval(facts: ReevaluationFacts): Reevaluation {
     openBlockingThreads: countOpenBlockingThreads(facts.threads, []),
     changedLines: facts.changedLines,
     largeLabel: facts.largeLabel,
-    unread: lastReview.unread,
+    unread: lastReview.unread.length,
   });
   if (event === 'APPROVE') return { approve: true };
   return {
@@ -116,7 +116,7 @@ export function runReevaluation({
     ref: process.env.K8OWL_REF ?? '',
     run: process.env.RUN_URL ?? '',
     unthreadedFindings: 0,
-    unread: 0,
+    unread: [],
   };
   const review = ghJson(
     ['api', '--method', 'POST', `repos/${repo}/pulls/${prNumber}/reviews`, '--input', '-'],

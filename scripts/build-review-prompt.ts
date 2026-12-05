@@ -235,6 +235,16 @@ function scopeSection(context: ReviewContext | null, onDemand: boolean): string 
       '前回レビュー済みですが、その時点との差分を特定できませんでした（force push の可能性）。PR 全体をフルレビューしてください。',
     );
   }
+  const unread = context?.previouslyUnread ?? [];
+  if (unread.length > 0) {
+    parts.push(
+      '前回のレビューで読み切れなかったファイル（前回は読んでいません）:\n\n' +
+        unread.map((filePath) => `- ${filePath}`).join('\n') +
+        '\n\n前回から変わっていなくても、今回は差分を全部読んでください。' +
+        '前回から変わっていない部分への新規指摘の制限は、これらのファイルには当てはまりません。' +
+        '今回も読み切れなければ `unread[]` に挙げてください。',
+    );
+  }
   if (parts.length === 0) return null;
   return `## 今回のレビュー範囲\n\n${parts.join('\n\n')}\n`;
 }
