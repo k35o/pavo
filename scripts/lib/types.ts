@@ -92,6 +92,29 @@ export interface LinkedIssue {
   body: string;
 }
 
+export interface UpstreamCommit {
+  sha: string;
+  message: string;
+}
+
+/** A `uses:` reference moved to another commit with its version comment unchanged. */
+export interface DigestRange {
+  /** `owner/name` of the action or reusable workflow. */
+  repo: string;
+  from: string;
+  to: string;
+}
+
+export interface DigestUpdate extends DigestRange {
+  /** null when the compare API could not be read (a private repository, an unreachable commit). */
+  compare: {
+    status: string;
+    totalCommits: number;
+    /** The newest commits of the range, oldest first. */
+    commits: UpstreamCommit[];
+  } | null;
+}
+
 /** collect-context.ts output consumed by build-review-prompt.ts. */
 export interface ReviewContext {
   botName: string;
@@ -110,6 +133,7 @@ export interface ReviewContext {
   changedFiles: ChangedFileEntry[];
   linkedIssues?: LinkedIssue[];
   commitMessages?: string[];
+  digestUpdates?: DigestUpdate[];
   diffFingerprint?: string;
 }
 

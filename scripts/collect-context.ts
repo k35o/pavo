@@ -35,6 +35,8 @@ import {
 import type {
   ChangedFileEntry,
   CompareInfo,
+  DigestRange,
+  DigestUpdate,
   LastReviewMeta,
   LinkedIssue,
   ReviewContext,
@@ -54,6 +56,11 @@ const COMPARE_FILE_LIMIT = 200;
 const LINKED_ISSUE_LIMIT = 5;
 const LINKED_ISSUE_BODY_LIMIT = 1500;
 const COMMIT_MESSAGE_LIMIT = 20;
+const UPSTREAM_COMMIT_LIMIT = 30;
+const UPSTREAM_MESSAGE_LIMIT = 1000;
+
+const USES_PIN =
+  /^([+-])\s*(?:-\s+)?uses:\s*(["']?)([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+)(\/[^\s"'@]*)?@([0-9a-f]{40})\2\s*(#.*)?$/;
 
 const SEVERITIES: ReadonlySet<Severity> = new Set(['critical', 'warning', 'suggestion']);
 
@@ -218,6 +225,71 @@ export function diffFingerprint(
   return hash.digest('hex');
 }
 
+interface UsesPin {
+  removed: boolean;
+  repo: string;
+  key: string;
+  sha: string;
+}
+
+function parseUsesPin(line: string): UsesPin | null {
+  const match = USES_PIN.exec(line.trimEnd());
+  if (!match) return null;
+  const [, sign, , owner, name, subpath = '', sha, comment = ''] = match;
+  if (!sign || !owner || !name || !sha || name === '.' || name === '..') return null;
+  return {
+    removed: sign === '-',
+    repo: `${owner}/${name}`,
+    key: `${owner}/${name}${subpath} ${comment.trim()}`,
+    sha,
+  };
+}
+
+/**
+ * Renovate's digest updates in a PR: `uses:` references whose pinned commit
+ * changes while the version comment after them (`# main`, `# v4`) does not.
+ * Their PR body has no release notes, and the review session cannot call the
+ * API, so the upstream commits have to be collected here.
+ *
+ * @param patches each changed file's patch from `pulls/{n}/files`
+ * @returns one range per repository and commit pair
+ */
+export function findDigestUpdates(patches: string[]): DigestRange[] {
+  const ranges = new Map<string, DigestRange>();
+  for (const patch of patches) {
+    const pins = patch.split('\n').flatMap((line) => parseUsesPin(line) ?? []);
+    for (const before of pins.filter((pin) => pin.removed)) {
+      for (const after of pins) {
+        if (after.removed || after.key !== before.key || after.sha === before.sha) continue;
+        ranges.set(`${before.repo} ${before.sha} ${after.sha}`, {
+          repo: before.repo,
+          from: before.sha,
+          to: after.sha,
+        });
+      }
+    }
+  }
+  return [...ranges.values()];
+}
+
+/**
+ * @param compare `repos/{repo}/compare/{from}...{to}` response, null when the call failed
+ */
+export function summarizeCompare(range: DigestRange, compare: any): DigestUpdate {
+  if (!Array.isArray(compare?.commits)) return { ...range, compare: null };
+  return {
+    ...range,
+    compare: {
+      status: String(compare.status ?? ''),
+      totalCommits: Number(compare.total_commits ?? compare.commits.length),
+      commits: compare.commits.slice(-UPSTREAM_COMMIT_LIMIT).map((commit: any) => ({
+        sha: String(commit.sha ?? ''),
+        message: truncate((commit.commit?.message ?? '').trim(), UPSTREAM_MESSAGE_LIMIT),
+      })),
+    },
+  };
+}
+
 export function summarizeThreads(
   threads: any[],
   botName: string,
@@ -334,6 +406,12 @@ function main(): void {
   }
 
   const { linkedIssues, commitMessages } = fetchIntentBundle(owner, name, number);
+  const digestUpdates = findDigestUpdates(files.map((file) => file.patch ?? '')).map((range) =>
+    summarizeCompare(
+      range,
+      ghJson(['api', `repos/${range.repo}/compare/${range.from}...${range.to}`], { allowFailure: true }),
+    ),
+  );
   const { threads, dropped } = summarizeThreads(fetchThreads(owner, name, number), botName);
   const issueComments: ThreadComment[] = fetchIssueComments(owner, name, number).map(
     (comment) => ({
@@ -398,6 +476,7 @@ function main(): void {
     changedFiles,
     linkedIssues,
     commitMessages,
+    digestUpdates,
     diffFingerprint: fingerprint,
   };
 
@@ -406,6 +485,7 @@ function main(): void {
   notice(
     `Context: ${threads.length} threads (${dropped} dropped), ${reviews.length} reviews, ` +
       `${issueComments.length} comments, ${changedFiles.length} changed files, ` +
+      `${digestUpdates.length} digest updates, ` +
       `lastReviewedSha=${lastReviewedSha ?? 'none'}`,
   );
   setOutputs({ unchanged: 'false', context_file: contextFile });

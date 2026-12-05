@@ -78,7 +78,7 @@ Client ID / Private key は `actions/create-github-app-token` にだけ渡り、
 
 - `/k8owl` とスレッド返信は `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のユーザーのみ受け付ける（public repo で第三者が bot を起動できないようにするため)
 - Bot が sender のイベントは `allow_bots` に載った bot だけを通す。既定は `renovate` で、Renovate の PR はコメントだけのレビューを受ける（承認は持ち主が出す）。止めたいリポジトリは `allow_bots: ''` を書く（自 bot は常に除外)
-- Renovate の PR では、description のリリースノートから破壊的な変更と、更新した GitHub Actions 自体の変化（権限・ランタイム・入出力・既定の挙動）を summary にまとめる（[`renovate.md`](instructions/renovate.md)。PR の作成者が `renovate` のときだけ読み込む）
+- Renovate の PR では、description のリリースノートから破壊的な変更と、更新した GitHub Actions 自体の変化（権限・ランタイム・入出力・既定の挙動）を summary にまとめる（[`renovate.md`](instructions/renovate.md)。PR の作成者が `renovate` のときだけ読み込む）。リリースノートのない digest 更新（`uses:` の commit SHA だけが変わる更新）では、更新前後の commit の間のコミットメッセージを k8owl が compare API で集めてプロンプトに渡し、それを材料にする
 - fork からの PR はスキップ（secrets が渡らないため)
 
 ## 観点
