@@ -7,15 +7,17 @@ import { parsePatchLines } from '../scripts/lib/patch.ts';
 import {
   buildReviewBody,
   countBlockingFindings,
+  filterResolutionChecks,
   filterResolvableRootIds,
   filterUnread,
   isNoopSuggestion,
   partitionComments,
   renderCommentBody,
+  renderResolutionReply,
   sanitizeSuggestion,
 } from '../scripts/post-review.ts';
 import { REFUTED_REASON } from '../scripts/lib/verify.ts';
-import type { K8owlConfig, ReviewFinding } from '../scripts/lib/types.ts';
+import type { K8owlConfig, ReviewFinding, ThreadSummary } from '../scripts/lib/types.ts';
 
 const CONFIG: Pick<K8owlConfig, 'ignore' | 'minSeverity'> = {
   ignore: ['*.lock'],
@@ -417,4 +419,53 @@ test('meta マーカーは extractLastReviewMeta で roundtrip する', () => {
   });
   const reviews = [{ author: { login: 'k35o-bot' }, body }];
   assert.deepEqual(extractLastReviewMeta(reviews, 'k35o-bot[bot]'), { sha, diff });
+});
+
+const pendingThread = (overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({
+  id: 'PRRT_7',
+  rootId: 7,
+  path: 'src/a.ts',
+  line: 2,
+  isResolved: true,
+  resolvedByOther: true,
+  resolutionAccepted: false,
+  isOutdated: false,
+  byK8owl: true,
+  severity: 'warning',
+  repliesTruncated: false,
+  comments: [],
+  ...overrides,
+});
+
+test('filterResolutionChecks: 判定待ちのスレッドへの判定だけを残し、重複と理由のないものを落とす', () => {
+  const threads = [
+    pendingThread(),
+    pendingThread({ id: 'PRRT_8', rootId: 8, resolvedByOther: false }),
+    pendingThread({ id: 'PRRT_9', rootId: 9 }),
+  ];
+  const checks = filterResolutionChecks(
+    [
+      { root_id: 7, accept: false, reason: ' null チェックがまだありません ' },
+      { root_id: 7, accept: true, reason: '重複' },
+      { root_id: 8, accept: true, reason: 'k8owl が resolve したスレッド' },
+      { root_id: 9, accept: true, reason: '   ' },
+      { root_id: 404, accept: true, reason: '存在しないスレッド' },
+      null,
+    ],
+    threads,
+  );
+  assert.deepEqual(checks, [
+    { rootId: 7, threadId: 'PRRT_7', accept: false, reason: 'null チェックがまだありません' },
+  ]);
+});
+
+test('filterResolutionChecks: 配列でなければ空', () => {
+  assert.deepEqual(filterResolutionChecks(undefined, [pendingThread()]), []);
+});
+
+test('renderResolutionReply: 認めた返信には判定済みのマーカーを付け、認めない返信には付けない', () => {
+  const accepted = renderResolutionReply({ accept: true, reason: '呼び出し元で検証しています。' }, 'ja');
+  assert.equal(accepted, '確認しました。呼び出し元で検証しています。\n\n<!-- k8owl:resolution-accepted -->');
+  const reopened = renderResolutionReply({ accept: false, reason: 'null チェックがまだありません。' }, 'ja');
+  assert.equal(reopened, 'まだ解決していないため、未解決に戻しました。null チェックがまだありません。');
 });

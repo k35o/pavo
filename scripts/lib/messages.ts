@@ -8,6 +8,8 @@ interface Messages {
   heldBySize: (lines: number, limit: number, label: string) => string;
   heldByUnread: string;
   unreadHeading: (count: number) => string;
+  resolutionAccepted: (reason: string) => string;
+  resolutionReopened: (reason: string) => string;
   reducedNotice: (reductions: string[]) => string;
   refutedNote: (note: string) => string;
   oversizeNotice: (shortSha: string) => string;
@@ -32,6 +34,8 @@ export const MESSAGES: Record<Language, Messages> = {
       `分けられない PR は \`${label}\` ラベルを付けて \`/k8owl\` とコメントしてください。`,
     heldByUnread: '読み切れなかったファイルがあります（下の一覧）。',
     unreadHeading: (count) => `### 読み切れなかったファイル (${count})`,
+    resolutionAccepted: (reason) => `確認しました。${reason}`,
+    resolutionReopened: (reason) => `まだ解決していないため、未解決に戻しました。${reason}`,
     reducedNotice: (reductions) =>
       `> ℹ️ この PR は大きいため、レビューに渡す情報を縮めました: ${reductions.join('、')}`,
     refutedNote: (note) => ` — 検証セッションの反証: ${note}`,
@@ -59,6 +63,8 @@ export const MESSAGES: Record<Language, Messages> = {
       `If the PR cannot be split, add the \`${label}\` label and comment \`/k8owl\`.`,
     heldByUnread: 'Some files were not read through (listed below).',
     unreadHeading: (count) => `### Files not read through (${count})`,
+    resolutionAccepted: (reason) => `Confirmed. ${reason}`,
+    resolutionReopened: (reason) => `Reopened: this is not settled yet. ${reason}`,
     reducedNotice: (reductions) =>
       `> ℹ️ This PR is large, so the review was given less context: ${reductions.join('; ')}`,
     refutedNote: (note) => ` — refuted on re-check: ${note}`,

@@ -6,6 +6,7 @@ import {
   countOpenBlockingThreads,
   decideApproval,
   isOwnerAuthored,
+  needsResolutionCheck,
   type ApprovalFacts,
 } from '../scripts/lib/approval.ts';
 import type { ThreadSummary } from '../scripts/lib/types.ts';
@@ -83,10 +84,13 @@ test('countChangedLines: ignore glob に一致するファイルを除いて追�
 });
 
 const thread = (overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({
+  id: 'PRRT_1',
   rootId: 1,
   path: 'src/a.ts',
   line: 2,
   isResolved: false,
+  resolvedByOther: false,
+  resolutionAccepted: false,
   isOutdated: false,
   byK8owl: true,
   severity: 'warning',
@@ -111,4 +115,26 @@ test('countOpenBlockingThreads: この実行で resolve するスレッドは数
   const threads = [thread({ rootId: 1 }), thread({ rootId: 2 })];
   assert.equal(countOpenBlockingThreads(threads, [2]), 1);
   assert.equal(countOpenBlockingThreads(threads, [1, 2]), 0);
+});
+
+test('countOpenBlockingThreads: k8owl 以外が resolve した 🔴/🟡 は、受理されるまで数える', () => {
+  const threads = [
+    thread({ rootId: 1, isResolved: true, resolvedByOther: true }),
+    thread({ rootId: 2, isResolved: true, resolvedByOther: true, resolutionAccepted: true }),
+    thread({ rootId: 3, isResolved: true, resolvedByOther: false }),
+    thread({ rootId: 4, isResolved: true, resolvedByOther: true, severity: 'suggestion' }),
+  ];
+  assert.equal(countOpenBlockingThreads(threads, []), 1);
+  assert.equal(countOpenBlockingThreads(threads, [], [1]), 0);
+});
+
+test('needsResolutionCheck: k8owl 以外が resolve した未判定の 🔴/🟡 スレッドだけが判定の対象', () => {
+  const pending = { isResolved: true, resolvedByOther: true };
+  assert.ok(needsResolutionCheck(thread({ ...pending, severity: 'critical' })));
+  assert.ok(needsResolutionCheck(thread(pending)));
+  assert.ok(!needsResolutionCheck(thread({ ...pending, resolutionAccepted: true })));
+  assert.ok(!needsResolutionCheck(thread({ ...pending, severity: 'suggestion' })));
+  assert.ok(!needsResolutionCheck(thread({ ...pending, byK8owl: false })));
+  assert.ok(!needsResolutionCheck(thread({ isResolved: true, resolvedByOther: false })));
+  assert.ok(!needsResolutionCheck(thread()));
 });

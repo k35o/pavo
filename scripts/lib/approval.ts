@@ -55,20 +55,32 @@ export function countChangedLines(
     .reduce((sum, file) => sum + file.additions + file.deletions, 0);
 }
 
+const isBlockingThread = (thread: ThreadSummary): boolean =>
+  thread.byK8owl && thread.severity !== null && BLOCKING.has(thread.severity);
+
+export function needsResolutionCheck(thread: ThreadSummary): boolean {
+  return isBlockingThread(thread) && thread.isResolved && thread.resolvedByOther && !thread.resolutionAccepted;
+}
+
 /**
  * k8owl's own 🔴/🟡 threads that stay open after this run. A finding raised
  * in an earlier review keeps blocking APPROVE until the thread is resolved,
- * even when this run's reviewer did not repeat it.
+ * even when this run's reviewer did not repeat it. A thread someone else
+ * resolved counts until k8owl accepts that resolution.
  *
  * @param resolving root ids this run is about to resolve
+ * @param accepted root ids whose resolution by someone else this run accepts
  */
-export function countOpenBlockingThreads(threads: ThreadSummary[], resolving: number[]): number {
+export function countOpenBlockingThreads(
+  threads: ThreadSummary[],
+  resolving: number[],
+  accepted: number[] = [],
+): number {
+  const isIn = (ids: number[], thread: ThreadSummary): boolean =>
+    thread.rootId !== null && ids.includes(thread.rootId);
   return threads.filter(
     (thread) =>
-      thread.byK8owl &&
-      !thread.isResolved &&
-      thread.severity !== null &&
-      BLOCKING.has(thread.severity) &&
-      !(thread.rootId !== null && resolving.includes(thread.rootId)),
+      (isBlockingThread(thread) && !thread.isResolved && !isIn(resolving, thread)) ||
+      (needsResolutionCheck(thread) && !isIn(accepted, thread)),
   ).length;
 }

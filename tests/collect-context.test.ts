@@ -111,6 +111,91 @@ test('summarizeThreads: byK8owl / isBot がサフィックスなし login でも
   assert.equal(shaped[1]!.comments.length, 1);
 });
 
+const WARNING_MARKER = '<!-- k8owl:finding {"severity":"warning","confidence":90} -->';
+
+const resolvedThread = ({
+  resolvedBy,
+  comments,
+  latest,
+}: {
+  resolvedBy: string | null;
+  comments: { login: string; body: string }[];
+  latest?: { login: string; body: string };
+}) => ({
+  id: 'PRRT_1',
+  isResolved: true,
+  isOutdated: false,
+  resolvedBy: resolvedBy === null ? null : { login: resolvedBy },
+  path: 'src/a.ts',
+  line: 3,
+  originalLine: 3,
+  comments: {
+    totalCount: comments.length,
+    nodes: comments.map(({ login, body }, i) => ({ databaseId: 400 + i, author: { login }, body })),
+  },
+  latest: {
+    nodes: [latest ?? comments.at(-1)!].map(({ login, body }) => ({ author: { login }, body })),
+  },
+});
+
+test('summarizeThreads: resolvedBy が k8owl 以外の login なら resolvedByOther、null（App が resolve）なら k8owl の resolve とみなす', () => {
+  const root = { login: 'k35o-bot', body: `🟡 指摘\n\n${WARNING_MARKER}` };
+  const { threads } = summarizeThreads(
+    [
+      resolvedThread({ resolvedBy: 'k8o', comments: [root] }),
+      resolvedThread({ resolvedBy: null, comments: [root] }),
+      resolvedThread({ resolvedBy: 'k35o-bot', comments: [root] }),
+    ],
+    BOT_NAME,
+  );
+  assert.deepEqual(
+    threads.map((thread) => thread.resolvedByOther),
+    [true, false, false],
+  );
+  assert.equal(threads[0]!.id, 'PRRT_1');
+});
+
+test('summarizeThreads: 最後のコメントが k8owl の受理マーカーのときだけ判定済みにする', () => {
+  const root = { login: 'k35o-bot', body: `🟡 指摘\n\n${WARNING_MARKER}` };
+  const reason = { login: 'k8o', body: '呼び出し元で検証しているので直しません' };
+  const accepted = { login: 'k35o-bot', body: '確認しました: 呼び出し元で検証しています\n\n<!-- k8owl:resolution-accepted -->' };
+  const isAccepted = (comments: { login: string; body: string }[]): boolean =>
+    summarizeThreads([resolvedThread({ resolvedBy: 'k8o', comments })], BOT_NAME).threads[0]!.resolutionAccepted;
+  assert.ok(isAccepted([root, reason, accepted]));
+  assert.ok(!isAccepted([root, reason, accepted, { login: 'k8o', body: 'やはり別の理由です' }]));
+  assert.ok(!isAccepted([root, { login: 'k8o', body: '<!-- k8owl:resolution-accepted -->' }]));
+  assert.ok(!isAccepted([root, reason]));
+});
+
+test('summarizeThreads: 返信が多くて途中までしか取れなくても、最後のコメントで判定済みかを見る', () => {
+  const root = { login: 'k35o-bot', body: `🟡 指摘\n\n${WARNING_MARKER}` };
+  const { threads } = summarizeThreads(
+    [
+      resolvedThread({
+        resolvedBy: 'k8o',
+        comments: [root, { login: 'k8o', body: '直しません' }],
+        latest: { login: 'k35o-bot', body: '確認しました\n\n<!-- k8owl:resolution-accepted -->' },
+      }),
+    ],
+    BOT_NAME,
+  );
+  assert.equal(threads[0]!.resolutionAccepted, true);
+});
+
+test('summarizeThreads: 判定待ちのスレッドは会話を圧縮せず、他の解決済みスレッドより先に残す', () => {
+  const root = { login: 'k35o-bot', body: `🟡 指摘\n\n${WARNING_MARKER}` };
+  const { threads } = summarizeThreads(
+    [
+      resolvedThread({ resolvedBy: null, comments: [root, { login: 'k8o', body: '直しました' }] }),
+      resolvedThread({ resolvedBy: 'k8o', comments: [root, { login: 'k8o', body: '直さない理由' }] }),
+    ],
+    BOT_NAME,
+  );
+  assert.equal(threads[0]!.resolvedByOther, true);
+  assert.equal(threads[0]!.comments.length, 2);
+  assert.equal(threads[1]!.comments.length, 1);
+});
+
 const threadWithRoot = (login: string, body: string) => ({
   isResolved: false,
   isOutdated: false,

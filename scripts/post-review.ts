@@ -22,6 +22,7 @@ import {
   decideApproval,
   isOwnerAuthored,
   LARGE_LABEL,
+  needsResolutionCheck,
   type HoldReason,
 } from './lib/approval.ts';
 import { sameLogin } from './lib/bot.ts';
@@ -29,10 +30,10 @@ import { severityRank } from './lib/config.ts';
 import { repairLiteralEscapes } from './lib/escapes.ts';
 import { failureDetail, gh, ghJson, ghPaginate } from './lib/gh.ts';
 import { matchesAnyGlob } from './lib/glob.ts';
-import { renderFindingMarker } from './lib/markers.ts';
+import { renderFindingMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
 import { MESSAGES } from './lib/messages.ts';
 import { isValidAnchor, parsePatchLines, type PatchLines } from './lib/patch.ts';
-import { resolveThreadsByRootIds } from './lib/threads.ts';
+import { replyToThread, resolveThreadsByRootIds, unresolveThread } from './lib/threads.ts';
 import { applyVerifyVerdicts, REFUTED_REASON, type VerifyVerdict } from './lib/verify.ts';
 import { requireEnv } from './lib/env.ts';
 import type {
@@ -41,6 +42,7 @@ import type {
   ReviewContext,
   ReviewFinding,
   Severity,
+  ThreadSummary,
   UnreadEntry,
 } from './lib/types.ts';
 
@@ -187,6 +189,48 @@ export function filterUnread(
     unread.set(filePath, { path: filePath, reason: String(entry.reason ?? '').trim() });
   }
   return [...unread.values()];
+}
+
+export interface ResolutionCheck {
+  rootId: number;
+  threadId: string;
+  accept: boolean;
+  reason: string;
+}
+
+export function filterResolutionChecks(raw: unknown, threads: ThreadSummary[]): ResolutionCheck[] {
+  if (!Array.isArray(raw)) return [];
+  const checks = new Map<number, ResolutionCheck>();
+  for (const entry of raw) {
+    const rootId = Number(entry?.root_id);
+    const reason = String(entry?.reason ?? '').trim();
+    const thread = threads.find((candidate) => candidate.rootId === rootId);
+    if (!thread || !needsResolutionCheck(thread) || !reason || checks.has(rootId)) continue;
+    checks.set(rootId, { rootId, threadId: thread.id, accept: entry.accept === true, reason });
+  }
+  return [...checks.values()];
+}
+
+export function renderResolutionReply(check: Pick<ResolutionCheck, 'accept' | 'reason'>, language: Language): string {
+  const text = MESSAGES[language];
+  return check.accept
+    ? `${text.resolutionAccepted(check.reason)}\n\n${RESOLUTION_ACCEPTED_MARKER}`
+    : text.resolutionReopened(check.reason);
+}
+
+function applyResolutionChecks(
+  repo: string,
+  prNumber: string,
+  checks: ResolutionCheck[],
+  language: Language,
+): { accepted: number; reopened: number } {
+  const applied = { accepted: 0, reopened: 0 };
+  for (const check of checks) {
+    if (!check.accept && !unresolveThread(check.threadId)) continue;
+    if (!replyToThread(repo, prNumber, check.rootId, renderResolutionReply(check, language))) continue;
+    applied[check.accept ? 'accepted' : 'reopened'] += 1;
+  }
+  return applied;
 }
 
 /**
@@ -434,13 +478,18 @@ function main(): void {
     (output.resolved_comment_ids ?? []).slice(0, RESOLVE_LIMIT).map(Number),
     context,
   );
+  const resolutionChecks = filterResolutionChecks(output.resolution_checks, context?.threads ?? []);
   const unread = filterUnread(output.unread, new Set(fileLines.keys()), config.ignore);
   const changedLines = countChangedLines(files, config.ignore);
   const { event, holds } = decideApproval({
     approve: config.approve,
     ownerAuthored,
     blockingFindings: countBlockingFindings(inline, demoted),
-    openBlockingThreads: countOpenBlockingThreads(context?.threads ?? [], allowed),
+    openBlockingThreads: countOpenBlockingThreads(
+      context?.threads ?? [],
+      allowed,
+      resolutionChecks.filter((check) => check.accept).map((check) => check.rootId),
+    ),
     changedLines,
     largeLabel: pr.labels.includes(LARGE_LABEL),
     unread: unread.length,
@@ -513,14 +562,15 @@ function main(): void {
     notice(`Skipped resolving thread ${entry.rootId}: ${entry.reason}`);
   }
   const resolvedCount = resolveThreadsByRootIds(repo, prNumber, botName, allowed);
+  const checked = applyResolutionChecks(repo, prNumber, resolutionChecks, config.language);
 
   const counts = { critical: 0, warning: 0, suggestion: 0 };
   for (const comment of inline) counts[comment.severity] += 1;
   addStepSummary(
     `### k8owl review\n\n` +
-      `| event | 🔴 | 🟡 | 🔵 | demoted | dropped | resolved | changed lines | unread |\n` +
-      `| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n` +
-      `| ${event} | ${counts.critical} | ${counts.warning} | ${counts.suggestion} | ${demoted.length} | ${dropped.length} | ${resolvedCount} | ${changedLines} | ${unread.length} |\n`,
+      `| event | 🔴 | 🟡 | 🔵 | demoted | dropped | resolved | accepted | reopened | changed lines | unread |\n` +
+      `| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n` +
+      `| ${event} | ${counts.critical} | ${counts.warning} | ${counts.suggestion} | ${demoted.length} | ${dropped.length} | ${resolvedCount} | ${checked.accepted} | ${checked.reopened} | ${changedLines} | ${unread.length} |\n`,
   );
   if (holds.length > 0) {
     addStepSummary(`承認を見送った理由: ${holds.map((hold) => hold.kind).join(', ')}\n`);

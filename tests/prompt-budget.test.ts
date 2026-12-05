@@ -63,10 +63,13 @@ const modified = (count: number): ChangedFileEntry[] =>
   range(count, (i) => file(`apps/main/src/routes/page-${i}/page-${i}.tsx`, 'modified', 12, 3));
 
 const thread = (overrides: Partial<ThreadSummary>): ThreadSummary => ({
+  id: 'PRRT_1',
   rootId: 1,
   path: 'src/a.ts',
   line: 1,
   isResolved: false,
+  resolvedByOther: false,
+  resolutionAccepted: false,
   isOutdated: false,
   byK8owl: true,
   severity: 'warning',
@@ -187,7 +190,11 @@ test('会話が大きいときは、未解決の自分のスレッドを残し�
     params({
       context: context({
         changedFiles: modified(10),
-        threads: [thread({ rootId: 101 }), ...resolved],
+        threads: [
+          thread({ rootId: 101 }),
+          thread({ rootId: 102, isResolved: true, resolvedByOther: true }),
+          ...resolved,
+        ],
         issueComments: longComments,
       }),
     }),
@@ -195,6 +202,7 @@ test('会話が大きいときは、未解決の自分のスレッドを残し�
 
   assert.ok(prompt !== null);
   assert.ok(prompt.includes('rootId=101'));
+  assert.ok(prompt.includes('rootId=102'), '判定が必要なスレッドも残る');
   assert.ok(!prompt.includes('解決済みの論点'));
   assert.ok(!prompt.includes('コメント履歴'));
   assert.deepEqual(reductions, ['解決済みスレッドとコメント履歴を省いた']);
