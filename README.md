@@ -74,7 +74,7 @@ Client ID / Private key は `actions/create-github-app-token` にだけ渡り、
 | draft → ready for review | フルレビュー（draft のうちはスキップ。`review_drafts: true` で解除） |
 | PR コメントで `/k8owl` または `/k8owl review` | オンデマンド再レビュー。skip label や draft 状態より優先される |
 | サイドバーから bot に re-request review | 再レビュー（App が reviewer に指名できる場合のみ。caller の `types` に `review_requested` を足す） |
-| k8owl のインラインコメントへの返信 | スレッドで会話応答。修正確認できればスレッドを resolve |
+| k8owl のインラインコメントへの返信 | スレッドで会話応答。修正を確認できたとき、または直さない理由が妥当なときはスレッドを resolve |
 
 - `/k8owl` とスレッド返信は `author_association` が `OWNER` / `MEMBER` / `COLLABORATOR` のユーザーのみ受け付ける（public repo で第三者が bot を起動できないようにするため)
 - Bot が sender のイベント（Renovate 等）はデフォルトでスキップ。`allow_bots: renovate` のように許可リストで opt-in できる（自 bot は常に除外)
@@ -219,7 +219,7 @@ caller workflow を触らずにリポジトリ側で調整したい場合、以�
 2. PR head を checkout
 3. `build-conversation-prompt.ts` — thread root が自 bot か確認し、スレッド全文 + 対象 diff_hunk + repo コンテキストからプロンプトを構築
 4. `claude-code-action` — 構造化 JSON（body / resolve_thread / remember）を返す
-5. `post-reply.ts` — 返信を POST（JSON は stdin 渡しで shell を経由しない）。修正確認済みならスレッドを resolve し、`reevaluate.ts` で承認の条件を評価し直す。`remember` があれば learnings に追記
+5. `post-reply.ts` — 返信を POST（JSON は stdin 渡しで shell を経由しない）。修正を確認できたか、直さない理由が妥当ならスレッドを resolve し、`reevaluate.ts` で承認の条件を評価し直す。`remember` があれば learnings に追記
 
 ### dogfooding
 
