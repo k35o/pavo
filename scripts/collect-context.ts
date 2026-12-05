@@ -26,10 +26,16 @@ import { setOutputs, notice, warning } from './lib/actions.ts';
 import { sameLogin } from './lib/bot.ts';
 import { ghGraphql, ghJson, ghPaginate, ghPaginatePrConnection } from './lib/gh.ts';
 import { needsResolutionCheck } from './lib/approval.ts';
-import { parseFindingMarker, RESOLUTION_ACCEPTED_MARKER, stripFindingMarkers } from './lib/markers.ts';
+import {
+  META_MARKER_PATTERN,
+  parseFindingMarker,
+  RESOLUTION_ACCEPTED_MARKER,
+  stripFindingMarkers,
+} from './lib/markers.ts';
 import type {
   ChangedFileEntry,
   CompareInfo,
+  LastReviewMeta,
   LinkedIssue,
   ReviewContext,
   ReviewSummaryEntry,
@@ -49,8 +55,6 @@ const LINKED_ISSUE_LIMIT = 5;
 const LINKED_ISSUE_BODY_LIMIT = 1500;
 const COMMIT_MESSAGE_LIMIT = 20;
 
-export const META_MARKER_PATTERN = /<!-- k8owl:meta (\{.*?\}) -->/gs;
-
 const SEVERITIES: ReadonlySet<Severity> = new Set(['critical', 'warning', 'suggestion']);
 
 const truncate = (body: string | null | undefined, limit: number = BODY_LIMIT): string => {
@@ -58,7 +62,7 @@ const truncate = (body: string | null | undefined, limit: number = BODY_LIMIT): 
   return text.length > limit ? `${text.slice(0, limit)}…(truncated)` : text;
 };
 
-function fetchThreads(owner: string, name: string, number: number): any[] {
+export function fetchThreads(owner: string, name: string, number: number): any[] {
   return ghPaginatePrConnection(owner, name, number, {
     field: 'reviewThreads',
     first: 50,
@@ -80,7 +84,7 @@ function fetchThreads(owner: string, name: string, number: number): any[] {
   });
 }
 
-function fetchReviews(owner: string, name: string, number: number): any[] {
+export function fetchReviews(owner: string, name: string, number: number): any[] {
   return ghPaginatePrConnection(owner, name, number, {
     field: 'reviews',
     first: 100,
@@ -143,12 +147,11 @@ function fetchIssueComments(owner: string, name: string, number: number): any[] 
 /**
  * @param reviews GraphQL review nodes, in submission order
  * @param botName
- * @returns head SHA and diff fingerprint recorded by the newest k8owl review
+ * @returns what the newest k8owl review recorded, with that review's state
  */
-export function extractLastReviewMeta(
-  reviews: any[],
-  botName: string,
-): { sha: string; diff: string | null } | null {
+export function extractLastReviewMeta(reviews: any[], botName: string): LastReviewMeta | null {
+  const count = (value: unknown): number | null =>
+    Number.isInteger(value) && (value as number) >= 0 ? (value as number) : null;
   for (const review of [...reviews].reverse()) {
     if (!sameLogin(review.author?.login, botName)) continue;
     // buildReviewBody appends the marker last; the body's prefix is
@@ -160,7 +163,13 @@ export function extractLastReviewMeta(
       // The SHA is interpolated into a compare API path later; accept only
       // something commit-shaped (review bodies are editable after the fact).
       if (typeof meta.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(meta.sha)) {
-        return { sha: meta.sha, diff: typeof meta.diff === 'string' ? meta.diff : null };
+        return {
+          sha: meta.sha,
+          diff: typeof meta.diff === 'string' ? meta.diff : null,
+          state: String(review.state ?? ''),
+          unthreadedFindings: count(meta.unthreadedFindings),
+          unread: count(meta.unread),
+        };
       }
     } catch {
       // A corrupted marker only costs us the incremental hint.

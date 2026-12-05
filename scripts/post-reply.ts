@@ -4,10 +4,12 @@
 // class of quoting/command-substitution bugs the old `-f body="..."` template had.
 //
 // Required env: REPO, PR_NUMBER, ROOT_ID, BOT_NAME, STRUCTURED_OUTPUT, CONFIG
+// Optional env: RUN_URL, K8OWL_REF
 
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import { runReevaluation } from './reevaluate.ts';
 import { addStepSummary, notice, warning } from './lib/actions.ts';
 import { repairLiteralEscapes } from './lib/escapes.ts';
 import { failureDetail, gh, ghJson } from './lib/gh.ts';
@@ -104,7 +106,8 @@ function main(): void {
   const prNumber = requireEnv('PR_NUMBER');
   const rootId = requireEnv('ROOT_ID');
   const botName = requireEnv('BOT_NAME');
-  const { language } = JSON.parse(requireEnv('CONFIG')) as ReviewConfig;
+  const config = JSON.parse(requireEnv('CONFIG')) as ReviewConfig;
+  const { language } = config;
   const output = repairLiteralEscapes(JSON.parse(requireEnv('STRUCTURED_OUTPUT')) as ReplyOutput);
 
   let body = String(output.body ?? '').trim();
@@ -137,6 +140,15 @@ function main(): void {
   if (output.resolve_thread === true) {
     resolved = resolveThreadsByRootIds(repo, prNumber, botName, [Number(rootId)]) > 0;
     if (resolved) notice(`Resolved thread ${rootId}.`);
+  }
+  if (resolved) {
+    // The reply is already posted; a failure here only loses the shortcut to
+    // APPROVE, which the next review run still reaches.
+    try {
+      runReevaluation({ repo, prNumber, botName, config });
+    } catch (error) {
+      warning(`Re-evaluating approval failed: ${(error as Error).message}`);
+    }
   }
 
   addStepSummary(

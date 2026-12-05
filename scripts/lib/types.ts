@@ -110,3 +110,13 @@ export interface ReviewContext {
   commitMessages?: string[];
   diffFingerprint?: string;
 }
+
+/** What the newest k8owl review recorded in its meta marker. */
+export interface LastReviewMeta {
+  sha: string;
+  diff: string | null;
+  state: string;
+  /** 🔴/🟡 findings that review posted only in its body, so no thread tracks them. */
+  unthreadedFindings: number | null;
+  unread: number | null;
+}

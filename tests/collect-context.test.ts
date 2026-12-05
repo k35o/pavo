@@ -18,11 +18,21 @@ test('sameLogin は GraphQL / REST の表記差を吸収する', () => {
 
 test('extractLastReviewMeta: サフィックスなし login の bot レビューからマーカーを拾う', () => {
   const reviews = [
-    { author: { login: 'k35o-bot' }, body: 'old <!-- k8owl:meta {"sha":"aaaaaaa"} -->' },
-    { author: { login: 'k8o' }, body: 'human <!-- k8owl:meta {"sha":"1234abc"} -->' },
-    { author: { login: 'k35o-bot' }, body: 'new <!-- k8owl:meta {"sha":"bbbbbbb","diff":"f00d"} -->' },
+    { author: { login: 'k35o-bot' }, state: 'COMMENTED', body: 'old <!-- k8owl:meta {"sha":"aaaaaaa"} -->' },
+    { author: { login: 'k8o' }, state: 'COMMENTED', body: 'human <!-- k8owl:meta {"sha":"1234abc"} -->' },
+    {
+      author: { login: 'k35o-bot' },
+      state: 'DISMISSED',
+      body: 'new <!-- k8owl:meta {"sha":"bbbbbbb","diff":"f00d","unthreadedFindings":1,"unread":0} -->',
+    },
   ];
-  assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), { sha: 'bbbbbbb', diff: 'f00d' });
+  assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), {
+    sha: 'bbbbbbb',
+    diff: 'f00d',
+    state: 'DISMISSED',
+    unthreadedFindings: 1,
+    unread: 0,
+  });
   assert.equal(extractLastReviewMeta([], BOT_NAME), null);
   assert.equal(
     extractLastReviewMeta([{ author: { login: 'k35o-bot' }, body: 'no marker' }], BOT_NAME),
@@ -30,9 +40,21 @@ test('extractLastReviewMeta: サフィックスなし login の bot レビュー
   );
 });
 
-test('extractLastReviewMeta: diff を記録していない古いマーカーは diff を null にする', () => {
-  const reviews = [{ author: { login: 'k35o-bot' }, body: '<!-- k8owl:meta {"sha":"aaaaaaa"} -->' }];
-  assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), { sha: 'aaaaaaa', diff: null });
+test('extractLastReviewMeta: 記録していない項目や数でない値は null にする', () => {
+  const reviews = [
+    {
+      author: { login: 'k35o-bot' },
+      state: 'COMMENTED',
+      body: '<!-- k8owl:meta {"sha":"aaaaaaa","unthreadedFindings":"0","unread":-1} -->',
+    },
+  ];
+  assert.deepEqual(extractLastReviewMeta(reviews, BOT_NAME), {
+    sha: 'aaaaaaa',
+    diff: null,
+    state: 'COMMENTED',
+    unthreadedFindings: null,
+    unread: null,
+  });
 });
 
 test('extractLastReviewMeta: commit 形式でない sha のマーカーは無視して古い正当なマーカーに戻る', () => {

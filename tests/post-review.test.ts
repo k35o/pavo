@@ -7,6 +7,7 @@ import { parsePatchLines } from '../scripts/lib/patch.ts';
 import {
   buildReviewBody,
   countBlockingFindings,
+  countUnthreadedFindings,
   filterResolutionChecks,
   filterResolvableRootIds,
   filterUnread,
@@ -415,10 +416,26 @@ test('meta マーカーは extractLastReviewMeta で roundtrip する', () => {
     inline: [],
     demoted: [],
     language: 'ja',
-    meta: { sha, diff, instructions: 'default', model: 'sonnet' },
+    meta: { sha, diff, instructions: 'default', model: 'sonnet', unthreadedFindings: 0, unread: 2 },
   });
-  const reviews = [{ author: { login: 'k35o-bot' }, body }];
-  assert.deepEqual(extractLastReviewMeta(reviews, 'k35o-bot[bot]'), { sha, diff });
+  const reviews = [{ author: { login: 'k35o-bot' }, state: 'COMMENTED', body }];
+  assert.deepEqual(extractLastReviewMeta(reviews, 'k35o-bot[bot]'), {
+    sha,
+    diff,
+    state: 'COMMENTED',
+    unthreadedFindings: 0,
+    unread: 2,
+  });
+});
+
+test('countUnthreadedFindings: 行に付けた指摘はスレッドになるので数えず、本文にだけ出した 🔴/🟡 を数える', () => {
+  const inline = [comment({ severity: 'critical' })];
+  const demoted = [
+    { comment: comment({ severity: 'warning' }), reason: 'line not in diff hunks' },
+    { comment: comment({ severity: 'warning' }), reason: REFUTED_REASON },
+  ];
+  assert.equal(countUnthreadedFindings(inline, demoted, true), 1);
+  assert.equal(countUnthreadedFindings(inline, demoted, false), 2, 'inline の投稿に失敗して本文に回したとき');
 });
 
 const pendingThread = (overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({

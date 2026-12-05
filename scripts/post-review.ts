@@ -30,7 +30,7 @@ import { severityRank } from './lib/config.ts';
 import { repairLiteralEscapes } from './lib/escapes.ts';
 import { failureDetail, gh, ghJson, ghPaginate } from './lib/gh.ts';
 import { matchesAnyGlob } from './lib/glob.ts';
-import { renderFindingMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
+import { renderFindingMarker, renderMetaMarker, RESOLUTION_ACCEPTED_MARKER } from './lib/markers.ts';
 import { MESSAGES } from './lib/messages.ts';
 import { isValidAnchor, parsePatchLines, type PatchLines } from './lib/patch.ts';
 import { replyToThread, resolveThreadsByRootIds, unresolveThread } from './lib/threads.ts';
@@ -176,6 +176,15 @@ export function countBlockingFindings(
   return kept.filter((comment) => BLOCKING.has(comment.severity)).length;
 }
 
+/** @param inlinePosted false when the inline comments were salvaged into the body */
+export function countUnthreadedFindings(
+  inline: ReviewFinding[],
+  demoted: { comment: ReviewFinding; reason: string }[],
+  inlinePosted: boolean,
+): number {
+  return countBlockingFindings(inlinePosted ? [] : inline, demoted);
+}
+
 export function filterUnread(
   raw: unknown,
   diffPaths: ReadonlySet<string>,
@@ -258,7 +267,7 @@ export function buildReviewBody({
   holds?: HoldReason[];
   unread?: UnreadEntry[];
   language: Language;
-  meta: Record<string, string>;
+  meta: Record<string, string | number>;
 }): string {
   const text = MESSAGES[language];
   const item = ({ comment }: { comment: ReviewFinding }): string =>
@@ -311,7 +320,7 @@ export function buildReviewBody({
   if (reductions.length > 0) {
     body += `\n\n${text.reducedNotice(reductions)}`;
   }
-  return `${body}\n\n<!-- k8owl:meta ${JSON.stringify(meta)} -->`;
+  return `${body}\n\n${renderMetaMarker(meta)}`;
 }
 
 /**
@@ -494,14 +503,16 @@ function main(): void {
     largeLabel: pr.labels.includes(LARGE_LABEL),
     unread: unread.length,
   });
-  const meta = {
+  const metaFor = (inlinePosted: boolean): Record<string, string | number> => ({
     sha: headSha,
     diff: context?.diffFingerprint ?? '',
     instructions: config.instructions,
     model: config.model,
     ref: process.env.K8OWL_REF ?? '',
     run: process.env.RUN_URL ?? '',
-  };
+    unthreadedFindings: countUnthreadedFindings(inline, demoted, inlinePosted),
+    unread: unread.length,
+  });
   const reductions = JSON.parse(process.env.PROMPT_REDUCTIONS || '[]') as string[];
   const body = buildReviewBody({
     summary: output.summary,
@@ -511,7 +522,7 @@ function main(): void {
     holds,
     unread,
     language: config.language,
-    meta,
+    meta: metaFor(true),
   });
 
   const payload = {
@@ -549,7 +560,7 @@ function main(): void {
         holds,
         unread,
         language: config.language,
-        meta,
+        meta: metaFor(false),
       }),
       comments: [],
     });
