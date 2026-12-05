@@ -15,7 +15,7 @@
 //
 // Optional env:
 // - GITHUB_WORKSPACE: target repo checkout (`./` instructions)
-// - PR_TITLE, PR_BODY, HEAD_SHA
+// - PR_TITLE, PR_BODY, PR_AUTHOR, HEAD_SHA
 // - CONTEXT_FILE: path to collect-context.ts output
 // - REPO_CONTEXT_FILE / LEARNINGS_FILE / CONVENTIONS_FILE: default-branch
 //   k8owl.md / learnings / CLAUDE.md fetched by gate.ts (deliberately NOT the
@@ -29,6 +29,7 @@ import { fileURLToPath } from 'node:url';
 
 import { setOutputs, warning } from './lib/actions.ts';
 import { needsResolutionCheck } from './lib/approval.ts';
+import { normalizeLogin } from './lib/bot.ts';
 import { resolveInstructions, skillsDir } from './lib/instructions.ts';
 import {
   prDescriptionSection,
@@ -46,6 +47,7 @@ import type { ChangedFileEntry, Language, ReviewConfig, ReviewContext } from './
 // JSON-escaped prompt and leaves room for claude_args beside it.
 const PROMPT_BYTE_BUDGET = 110000;
 const FILE_LIST_HEAD = 100;
+const RENOVATE_LOGIN = 'renovate';
 
 const promptBytes = (prompt: string): number => Buffer.byteLength(JSON.stringify(prompt));
 
@@ -277,6 +279,7 @@ export interface BuildReviewPromptParams {
   prNumber: string;
   prTitle: string;
   prBody: string;
+  prAuthor?: string;
   headSha: string;
   context: ReviewContext | null;
   onDemand: boolean;
@@ -296,6 +299,7 @@ export function buildReviewPrompt({
   prNumber,
   prTitle,
   prBody,
+  prAuthor = '',
   headSha,
   context,
   onDemand,
@@ -328,6 +332,9 @@ export function buildReviewPrompt({
   }
   for (const skill of skills) {
     sections.push(skillSection(actionPath, skill));
+  }
+  if (normalizeLogin(prAuthor) === RENOVATE_LOGIN) {
+    sections.push(`${fs.readFileSync(path.join(instructionsDir, 'renovate.md'), 'utf8').trimEnd()}\n`);
   }
 
   if (conventionsMd) {
@@ -490,6 +497,7 @@ function main(): void {
     prNumber: requireEnv('PR_NUMBER'),
     prTitle: process.env.PR_TITLE ?? '',
     prBody: process.env.PR_BODY ?? '',
+    prAuthor: process.env.PR_AUTHOR ?? '',
     headSha: process.env.HEAD_SHA ?? '',
     context:
       contextFile && fs.existsSync(contextFile)

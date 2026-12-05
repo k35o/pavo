@@ -288,3 +288,12 @@ test('会話プロンプト: 修正を確かめたときに加えて、直さな
   assert.ok(prompt.includes('「あとで直す」とだけ書かれている'));
   assert.ok(!prompt.includes('自分が譲歩しただけ'));
 });
+
+test('レビュープロンプト: Renovate の PR にだけ、リリースノートを要約する指示が入る', () => {
+  for (const prAuthor of ['renovate[bot]', 'renovate']) {
+    assert.ok(buildReview({ prAuthor }).includes('# Renovate の PR'), prAuthor);
+  }
+  for (const prAuthor of ['k35o', 'k8o-bot[bot]', '']) {
+    assert.ok(!buildReview({ prAuthor }).includes('# Renovate の PR'), prAuthor || '(empty)');
+  }
+});
