@@ -164,7 +164,8 @@ summary の前に自動で付けるので、件数は書かない。
    - 例: 「問題は見つかりませんでした。」
 2. 🔴 / 🟡 があるときだけ、続けて直す順番や指摘どうしの関係を 1〜2 文で補う。inline コメントの
    内容を繰り返さない
-3. 確認した範囲を `<details><summary>確認した範囲</summary>` 〜 `</details>` の中に箇条書きで
+3. 変更全体の walkthrough を `<details>` で添える（構成は「Walkthrough」に従う）
+4. 確認した範囲を `<details><summary>確認した範囲</summary>` 〜 `</details>` の中に箇条書きで
    5 項目まで書く（読んだファイル、追った呼び出し元、確かめたテスト）。`<details>` の開始タグの後と
    `</details>` の前に空行を入れる。英語で書くときは `<summary>Scope checked</summary>` にする
 

@@ -312,6 +312,7 @@ export function buildReviewPrompt({
 
   sections.push(`${fs.readFileSync(path.join(instructionsDir, 'system.md'), 'utf8').trimEnd()}\n`);
   sections.push(`${fs.readFileSync(path.join(instructionsDir, 'formatting.md'), 'utf8').trimEnd()}\n`);
+  sections.push(`${fs.readFileSync(path.join(instructionsDir, 'walkthrough.md'), 'utf8').trimEnd()}\n`);
 
   sections.push(
     `REPO: ${repo}\nPR NUMBER: ${prNumber}\nHEAD SHA: ${headSha || '(unknown)'}\n\n` +

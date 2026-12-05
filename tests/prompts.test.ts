@@ -34,8 +34,19 @@ const buildReview = (overrides: Partial<BuildReviewPromptParams> = {}): string =
     ...overrides,
   });
 
+test('レビュープロンプト: walkthrough は instructions の指定に関係なく常に入る', () => {
+  for (const instructions of ['default', 'default,react']) {
+    const prompt = buildReview({ config: baseConfig({ instructions }) });
+    assert.ok(prompt.includes('# Walkthrough'), `${instructions}: walkthrough.md がない`);
+  }
+});
+
+test('レビュープロンプト: walkthrough は instructions の名前としては使えない', () => {
+  assert.throws(() => buildReview({ config: baseConfig({ instructions: 'default,walkthrough' }) }), /Unknown instruction: walkthrough/);
+});
+
 test('レビュープロンプト: 全 instructions 組み合わせで主要セクションが揃う', () => {
-  for (const instructions of ['default', 'default,frontend', 'default,react', 'default,nextjs', 'default,node,github-actions,walkthrough']) {
+  for (const instructions of ['default', 'default,frontend', 'default,react', 'default,nextjs', 'default,node,github-actions']) {
     const prompt = buildReview({ config: baseConfig({ instructions }) });
     assert.ok(prompt.includes('# レビューの進め方'), `${instructions}: system.md がない`);
     assert.ok(prompt.includes('# 出力フォーマットのルール'), `${instructions}: formatting.md がない`);

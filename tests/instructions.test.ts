@@ -42,7 +42,7 @@ test('index.json が参照するスキルは vendor の practices プラグイ�
 });
 
 test('常時ロードされるファイルが存在する', () => {
-  for (const name of ['system.md', 'formatting.md', 'conversation.md']) {
+  for (const name of ['system.md', 'formatting.md', 'walkthrough.md', 'conversation.md']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'instructions', name)), `instructions/${name} が存在しない`);
   }
 });
@@ -121,7 +121,7 @@ test('workspace 外を指す symlink の ./ エントリは拒否する', () => 
 
 test('instructions/*.md は k8owl が自分で読み込むものを除きすべて index.json に載っている', () => {
   const manifest = readManifest();
-  const loadedByK8owl = new Set(['system', 'formatting', 'conversation', 'renovate']);
+  const loadedByK8owl = new Set(['system', 'formatting', 'walkthrough', 'conversation', 'renovate']);
   const names = fs
     .readdirSync(path.join(ROOT, 'instructions'))
     .filter((file) => file.endsWith('.md'))

@@ -98,7 +98,8 @@ Client ID / Private key は `actions/create-github-app-token` にだけ渡り、
 | [`node`](instructions/node.md) | ESM/CJS と `require(esm)`・type stripping・async・stream・child_process・標準 API・pnpm のサプライチェーン設定 | `typescript` | — |
 | [`github-actions`](instructions/github-actions.md) | script injection・permissions と App token・`actions.lock` と SHA ピン・シェル堅牢性 | — | — |
 | [`testing`](instructions/testing.md) | 振る舞いの検証・リテラルの期待値・テストダブル・安定性・過不足 | — | `testing` |
-| [`walkthrough`](instructions/walkthrough.md) | レビュー冒頭に変更サマリテーブル + Mermaid 図を追加出力 | — | — |
+
+変更の要約（目的、ファイル別の変更の表、必要なら Mermaid の図）は観点ではなく、[`walkthrough.md`](instructions/walkthrough.md) で review の summary に常に添える。
 
 依存関係は [`instructions/index.json`](instructions/index.json) で定義しており、`nextjs` を指定すると `frontend` + `react` も自動ロードされる。未知の観点名や `.md` の欠落は **エラーで落ちる**（黙って観点が欠けたままレビューしない）。
 

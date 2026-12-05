@@ -6,6 +6,5 @@
   "typescript": {},
   "node": { "deps": ["typescript"] },
   "github-actions": {},
-  "testing": { "skills": ["testing"] },
-  "walkthrough": {}
+  "testing": { "skills": ["testing"] }
 }
